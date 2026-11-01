@@ -99,7 +99,7 @@ export const Config = z
   })
   .strict()
   .refine((config) => (config.project === undefined) !== (config.workspace === undefined), {
-    message: 'Name exactly one of project and workspace',
+    error: 'Name exactly one of project and workspace',
   });
 export type Config = z.infer<typeof Config>;
 
