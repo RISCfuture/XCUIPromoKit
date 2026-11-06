@@ -1,7 +1,41 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ffmpeg } from '../process.ts';
+
+/**
+ * How a rendered master's colours are encoded. Remotion's frames are sRGB, and its default colour
+ * space converts them to YUV with ffmpeg's BT.601 matrix. Its ProRes names no matrix, and carries
+ * the sRGB transfer only where QuickTime ignores it, so untagged, QuickTime shows a master lighter
+ * than the app.
+ */
+const colors = { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'smpte170m' } as const;
+
+/** Writes `colors` to a stream copied without re-encoding. */
+const colorTags = [
+  '-color_primaries',
+  colors.primaries,
+  '-color_trc',
+  colors.transfer,
+  '-colorspace',
+  colors.matrix,
+];
+
+/**
+ * Tags every frame of an encode with `colors`. An encoder takes the primaries and transfer from
+ * its frames, over any `-color_primaries` or `-color_trc` option.
+ */
+const colorFilter = [
+  '-vf',
+  `setparams=color_primaries=${colors.primaries}:color_trc=${colors.transfer}:colorspace=${colors.matrix}`,
+];
+
+/** Tags a rendered master with how its colours are encoded, without re-encoding it. */
+export async function tagMasterColors(master: string) {
+  const tagged = `${master}.tagged.mov`;
+  await ffmpeg(['-i', master, '-c', 'copy', ...colorTags, '-movflags', '+write_colr', tagged]);
+  await rename(tagged, master);
+}
 
 /** Apple's app preview limits that the encode aims for. */
 export const previewEncoding = {
@@ -62,6 +96,7 @@ function videoOptions(log: string, pass: 1 | 2): string[] {
     '4.0',
     '-pix_fmt',
     'yuv420p',
+    ...colorFilter,
     '-r',
     String(fps),
     '-g',
@@ -104,6 +139,7 @@ export async function encodeCreativeVideo(source: string, destination: string) {
     'high',
     '-pix_fmt',
     'yuv420p',
+    ...colorFilter,
     '-crf',
     '14',
     '-preset',
