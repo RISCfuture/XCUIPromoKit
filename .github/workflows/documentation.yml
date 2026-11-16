@@ -36,6 +36,7 @@ jobs:
           swift package \
             --allow-writing-to-directory ./site \
             generate-documentation \
+            --warnings-as-errors \
             --target XCUIPromoKit \
             --disable-indexing \
             --transform-for-static-hosting \
