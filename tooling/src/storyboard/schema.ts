@@ -230,7 +230,7 @@ export const Screenshot = z
   })
   .strict()
   .refine(({ still, file }) => (still === undefined) !== (file === undefined), {
-    message: 'Give a screenshot either a still or a file',
+    error: 'Give a screenshot either a still or a file',
   });
 export type Screenshot = z.infer<typeof Screenshot>;
 
