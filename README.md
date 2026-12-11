@@ -33,7 +33,7 @@ a linear pace, a caption that is simply there. Uploading stays with fastlane's
 Link `XCUIPromoKit` from the UI-test target that plays the promo scripts:
 
 ```swift
-.package(url: "https://github.com/RISCfuture/XCUIPromoKit", from: "2.0.0")
+.package(url: "https://github.com/RISCfuture/XCUIPromoKit", from: "3.0.0")
 ```
 
 Then add a `promo/` folder to the app with a `package.json` that depends on the
@@ -43,7 +43,7 @@ tooling at the same tag:
 {
   "private": true,
   "dependencies": {
-    "xcuipromokit": "github:RISCfuture/XCUIPromoKit#2.0.0&path:/tooling"
+    "xcuipromokit": "github:RISCfuture/XCUIPromoKit#3.0.0&path:/tooling"
   }
 }
 ```
