@@ -14,21 +14,36 @@ const placementTypes = {
  */
 export const placementGroup = 'DEFAULT_PROFILE';
 
-/** Lists, beside the locale folders, every placement a render produced, for deliver. */
+/**
+ * Lists, beside the locale folders, every placement an image fills, exactly as deliver's
+ * `creative_assets` option takes it in fastlane 2.243.0, so a Fastfile can pass it as is.
+ */
 export const placementsFileName = 'creative_assets.json';
 
 /**
- * One entry of creative_assets.json, exactly as deliver's `creative_assets` option takes it, but
- * with `path` relative to creative_assets.json. A video carries its poster's time code when the
- * storyboard names a poster; otherwise Apple picks the frame.
+ * Lists every placement a video fills, in the shape fastlane PR #30457 adds to `creative_assets`.
+ * fastlane 2.243.0 refuses videos, so they are kept apart from the images.
+ */
+export const videoPlacementsFileName = 'creative_videos.json';
+
+type Slot = keyof typeof placementTypes;
+
+/**
+ * One entry of creative_assets.json, with exactly the keys deliver accepts and `path` absolute,
+ * since deliver looks for it from whatever folder fastlane runs in.
  */
 export type Placement = {
   locale: string;
   path: string;
-  placement_type: (typeof placementTypes)[keyof typeof placementTypes];
+  placement_type: (typeof placementTypes)[Slot];
   placement_group: typeof placementGroup;
-  preview_frame_time_code?: string;
 };
+
+/**
+ * One entry of creative_videos.json: a video carries its poster's time code when the storyboard
+ * names a poster; otherwise Apple picks the frame.
+ */
+export type VideoPlacement = Placement & { preview_frame_time_code?: string };
 
 /** A creative's file name in its locale folder, from the configured pattern: a video is an MP4. */
 export function creativeFileName(creative: Creative, pattern: string): string {
@@ -43,28 +58,82 @@ export function creativeFileName(creative: Creative, pattern: string): string {
 }
 
 /**
- * The placements each creative fills, for deliver: a universal asset also fills search unless it
- * says not. `posters` maps a video's path, as listed, to its poster's time code.
+ * The placements each creative fills, for deliver, with each path absolute inside `directory`, the
+ * root of the creative output: the images' and, apart, the videos'. A universal asset also fills
+ * search unless it says not. `posters` maps a video's path, relative to `directory`, to its
+ * poster's time code.
  */
 export function placements(
   creatives: readonly Creative[],
   locales: readonly string[],
   pattern: string,
+  directory: string,
   posters: ReadonlyMap<string, string> = new Map()
-): Placement[] {
-  return locales.flatMap((locale) =>
-    creatives.flatMap((creative) => {
-      const file = path.posix.join(locale, creativeFileName(creative, pattern));
-      const poster = posters.get(file);
-      return placementsOf(creative).map((placement) => ({
-        locale,
-        path: file,
-        placement_type: placementTypes[placement],
-        placement_group: placementGroup,
-        ...(poster && { preview_frame_time_code: poster }),
-      }));
-    })
+): { images: Placement[]; videos: VideoPlacement[] } {
+  const entries = (kind: readonly Creative[]): VideoPlacement[] =>
+    locales.flatMap((locale) =>
+      kind.flatMap((creative) => {
+        const file = path.posix.join(locale, creativeFileName(creative, pattern));
+        const poster = creative.footage ? posters.get(file) : undefined;
+        return placementsOf(creative).map((placement) => ({
+          locale,
+          path: path.join(directory, file),
+          placement_type: placementTypes[placement],
+          placement_group: placementGroup,
+          ...(poster && { preview_frame_time_code: poster }),
+        }));
+      })
+    );
+  return {
+    images: entries(creatives.filter(({ footage }) => !footage)),
+    videos: entries(creatives.filter(({ footage }) => footage)),
+  };
+}
+
+/**
+ * Each placement more than one creative fills, with the ids of the images and the videos that
+ * fill it. deliver refuses two entries for one locale and placement, and App Store Connect gives
+ * each placement a single group.
+ */
+export function sharedPlacements(
+  creatives: readonly Creative[]
+): { placement: Slot; images: string[]; videos: string[] }[] {
+  const byPlacement = Map.groupBy(
+    creatives.flatMap((creative) =>
+      placementsOf(creative).map((placement) => ({ placement, creative }))
+    ),
+    ({ placement }) => placement
   );
+  return [...byPlacement]
+    .filter(([, sharing]) => sharing.length > 1)
+    .map(([placement, sharing]) => ({
+      placement,
+      images: sharing
+        .filter(({ creative }) => !creative.footage)
+        .map(({ creative }) => creative.id),
+      videos: sharing.filter(({ creative }) => creative.footage).map(({ creative }) => creative.id),
+    }));
+}
+
+/**
+ * Why creatives can't share a placement in the listings, or undefined if they can: two images, or
+ * two videos, would be one target twice, which deliver refuses.
+ */
+export function sharedPlacementProblem({
+  placement,
+  images,
+  videos,
+}: {
+  placement: Slot;
+  images: readonly string[];
+  videos: readonly string[];
+}): string | undefined {
+  const quoted = (ids: readonly string[]) => ids.map((id) => `“${id}”`).join(', ');
+  if (images.length > 1)
+    return `${quoted(images)} are all ${placement} images; deliver takes one per locale, so keep one`;
+  if (videos.length > 1)
+    return `${quoted(videos)} are all ${placement} videos; deliver takes one per locale, so keep one`;
+  return undefined;
 }
 
 /** The placements a creative fills: a universal asset fills search too, unless it says not. */
@@ -100,46 +169,26 @@ export function discoveredFiles(
     );
 }
 
-/**
- * The placements more than one image would fill, with the ids of those images. Discovery holds one
- * image per placement in each locale, so these can't be written for it.
- */
-export function imagesSharingDiscovery(
-  creatives: readonly Creative[]
-): [keyof typeof placementTypes, string[]][] {
-  const byPlacement = Map.groupBy(
-    creatives
-      .filter(({ footage }) => !footage)
-      .flatMap((creative) => placementsOf(creative).map((placement) => ({ placement, creative }))),
-    ({ placement }) => placement
-  );
-  return [...byPlacement]
-    .filter(([, sharing]) => sharing.length > 1)
-    .map(([placement, sharing]) => [placement, sharing.map(({ creative }) => creative.id)]);
-}
-
-/** Why the images sharing `placement` can't all be written for deliver's discovery. */
-export function sharedDiscoveryMessage(placement: string, ids: readonly string[]): string {
-  return `${ids.map((id) => `“${id}”`).join(', ')} are all ${placement} images, but output.metadata holds one per locale; keep one, or upload creative_assets.json instead`;
-}
-
-/** Writes creative_assets.json into `directory`, the root of the creative output. */
-export async function writePlacements(directory: string, entries: Placement[]) {
+/** Writes creative_assets.json and creative_videos.json into `directory`, the root of the creative output. */
+export async function writePlacements(
+  directory: string,
+  { images, videos }: { images: Placement[]; videos: VideoPlacement[] }
+) {
+  await writeFile(path.join(directory, placementsFileName), `${JSON.stringify(images, null, 2)}\n`);
   await writeFile(
-    path.join(directory, placementsFileName),
-    `${JSON.stringify(entries, null, 2)}\n`
+    path.join(directory, videoPlacementsFileName),
+    `${JSON.stringify(videos, null, 2)}\n`
   );
 }
 
 /**
- * Empties an earlier creative_assets.json in `directory`, so deliver uploads nothing a storyboard
- * no longer asks for. Writes none where there was none.
+ * Empties an earlier creative_assets.json and creative_videos.json in `directory`, so deliver
+ * uploads nothing a storyboard no longer asks for. Writes none where there was none.
  */
 export async function clearPlacements(directory: string) {
-  const listing = path.join(directory, placementsFileName);
-  const exists = await access(listing).then(
+  const exists = await access(path.join(directory, placementsFileName)).then(
     () => true,
     () => false
   );
-  if (exists) await writePlacements(directory, []);
+  if (exists) await writePlacements(directory, { images: [], videos: [] });
 }

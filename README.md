@@ -277,15 +277,24 @@ beside it as `<name>-poster.txt`, with its frame as `<name>-poster.png`.
 
 `promokit render` writes each asset to `output.creatives`, one folder per
 locale, named by `creativeNames` (by default `{id}`; `{slot}`, `{width}` and
-`{height}` also work). Beside the folders, `creative_assets.json` lists every
-asset's placements as `{locale, path, placement_type, placement_group}`. A
-video with a `poster` also carries `preview_frame_time_code`; without one,
-Apple picks the frame. The placement group is `DEFAULT_PROFILE`, the only
-group App Store Connect's reference data gives either placement.
+`{height}` also work). Beside the folders it writes two listings:
+
+- `creative_assets.json` lists every image's placements as
+  `{locale, path, placement_type, placement_group}`, with `path` absolute.
+  It is exactly what fastlane 2.243.0's `deliver` takes as `creative_assets`,
+  so the Fastfile passes it as is.
+- `creative_videos.json` lists every video's placements the same way. A video
+  with a `poster` also carries `preview_frame_time_code`; without one, Apple
+  picks the frame. fastlane 2.243.0 refuses videos and that key, so they are
+  listed apart, in the shape fastlane PR #30457 (planned for 2.244.0) takes.
+
+The placement group is `DEFAULT_PROFILE`, the only group App Store Connect's
+reference data gives either placement.
 
 ```text
 fastlane/creative_assets/
   creative_assets.json
+  creative_videos.json
   en-US/
     wide.png              a universal image, listed under both placements
     moving.mp4            a header video
@@ -295,30 +304,28 @@ fastlane/creative_assets/
 
 ```json
 [
-  { "locale": "en-US", "path": "en-US/wide.png", "placement_type": "PRODUCT_PAGE_HEADER_ASSET", "placement_group": "DEFAULT_PROFILE" },
-  { "locale": "en-US", "path": "en-US/wide.png", "placement_type": "APP_STORE_SEARCH_RESULTS_ASSET", "placement_group": "DEFAULT_PROFILE" },
-  { "locale": "en-US", "path": "en-US/moving.mp4", "placement_type": "PRODUCT_PAGE_HEADER_ASSET", "placement_group": "DEFAULT_PROFILE", "preview_frame_time_code": "00:00:02:15" }
+  { "locale": "en-US", "path": "/path/to/app/fastlane/creative_assets/en-US/wide.png", "placement_type": "PRODUCT_PAGE_HEADER_ASSET", "placement_group": "DEFAULT_PROFILE" },
+  { "locale": "en-US", "path": "/path/to/app/fastlane/creative_assets/en-US/wide.png", "placement_type": "APP_STORE_SEARCH_RESULTS_ASSET", "placement_group": "DEFAULT_PROFILE" }
 ]
 ```
 
-Each entry is in the shape of `deliver`'s `creative_assets` option, except
-that `path` is relative to `creative_assets.json`. That way the listing stays
-right wherever the folder is checked out. `deliver` checks each path as given,
-against the directory fastlane runs its actions in, so the Fastfile makes each
-path absolute.
-
-fastlane 2.243.0 takes images. Its `deliver` refuses any entry for a video,
-and refuses `preview_frame_time_code`, so keep only the images until fastlane
-takes videos (PR #30457, planned for 2.244.0):
-
 ```ruby
-directory = File.expand_path('creative_assets', __dir__)
-creative_assets = JSON.parse(File.read(File.join(directory, 'creative_assets.json')))
-  .map { |entry| entry.merge('path' => File.join(directory, entry['path'])) }
-  .select { |entry| %w[.png .jpg].include?(File.extname(entry['path'])) } # until fastlane takes videos
-
-deliver(creative_assets:, overwrite_creative_assets: true)
+listing = File.expand_path('creative_assets/creative_assets.json', __dir__)
+deliver(creative_assets: JSON.parse(File.read(listing)), overwrite_creative_assets: true)
 ```
+
+Once fastlane takes videos, add `creative_videos.json`'s entries to the list.
+
+`deliver` checks each path from whatever folder fastlane runs in, so the
+paths are absolute. That makes the listings belong to the checkout that
+rendered them: render again after moving the folder, or on another machine,
+rather than committing them.
+
+`deliver` refuses one locale's placement twice, so `promokit check` and
+`render` refuse two images, or two videos, that fill the same placement. An
+image and a video may share one: fastlane 2.243.0 uploads only the image, and
+`promokit check` warns that, once fastlane takes videos, only one of them can
+go.
 
 ### Letting `deliver` find the images
 
@@ -345,12 +352,12 @@ fastlane/metadata/en-US/creative_assets/
 It replaces only the files it wrote there, and it removes one whose placement
 no image fills any more, since `deliver` uploads every file it finds. The
 discovery folder holds one image per placement, so it can't take two header
-images, or a universal image beside a search image. `promokit check` and
-`render` refuse those. Videos aren't discovered: they stay in
-`output.creatives` and `creative_assets.json` alone, and a `creative_assets`
+images, or a universal image beside a search image, which `promokit check`
+and `render` refuse in any case. Videos aren't discovered: they stay in
+`output.creatives` and `creative_videos.json` alone, and a `creative_assets`
 list in the Fastfile (even an empty one) turns discovery off. `deliver`
 uploads a universal image once for each file. `output.metadata` is off unless
-you set it, so `creative_assets.json` works as before.
+you set it.
 
 Apple's templates mark an art safe area: the part every device's crop keeps.
 `promokit studio --creative <id>` outlines it; renders never include it.
@@ -424,8 +431,9 @@ It checks:
 - **Storyboard:** everything it names must exist: takes, their scenes, copy in
   every locale, stills, and each creative's template, device and the stills and
   copy its template names. A video's template needs exactly one
-  `data-footage`, an image's none. Creatives that fill the same placement get a
-  warning, since each needs its own placement group.
+  `data-footage`, an image's none. Two images, or two videos, that fill the
+  same placement are an error, since `deliver` refuses the duplicate; an image
+  and a video sharing one are a warning.
 - **Stills:** a highlights or window-size file render can't read is an error,
   and any other file that's neither a still nor a file beside one is a warning.
 

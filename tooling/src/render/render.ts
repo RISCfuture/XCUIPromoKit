@@ -27,9 +27,9 @@ import {
   creativeFileName,
   discoveredFiles,
   discoveryFolder,
-  imagesSharingDiscovery,
   placements,
-  sharedDiscoveryMessage,
+  sharedPlacementProblem,
+  sharedPlacements,
   writePlacements,
 } from './placements.ts';
 import { prepareStaging, publish } from './publish.ts';
@@ -176,13 +176,10 @@ async function renderPoster(
 
 async function renderCreatives(session: Session, creatives: Creative[]) {
   const { project } = session;
-  if (project.config.output.metadata !== undefined) {
-    const shared = imagesSharingDiscovery(creatives);
-    if (shared.length > 0)
-      throw new Error(
-        shared.map(([placement, ids]) => sharedDiscoveryMessage(placement, ids)).join('\n')
-      );
-  }
+  const problems = sharedPlacements(creatives).flatMap(
+    (shared) => sharedPlacementProblem(shared) ?? []
+  );
+  if (problems.length > 0) throw new Error(problems.join('\n'));
   if (creatives.length === 0) {
     await clearPlacements(project.resolve(project.config.output.creatives));
     await publishDiscovery(project, [...session.copy.keys()], creatives);
@@ -215,9 +212,10 @@ async function renderCreatives(session: Session, creatives: Creative[]) {
     );
   }
   await publishDiscovery(project, [...session.copy.keys()], creatives);
+  const directory = project.resolve(project.config.output.creatives);
   await writePlacements(
-    project.resolve(project.config.output.creatives),
-    placements(creatives, [...session.copy.keys()], creativeNames, posters)
+    directory,
+    placements(creatives, [...session.copy.keys()], creativeNames, directory, posters)
   );
 }
 

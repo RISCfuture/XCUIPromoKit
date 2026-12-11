@@ -266,17 +266,18 @@ describe('checkIntegrity', () => {
       "template: creative/search.html doesn't exist",
       'template: data-footage is “stretch”; use one of cover, contain, fill, none, scale-down',
       "template: a video's template needs exactly one data-footage element; creative/moving.html has 0",
-      'placement: “header”, “wide” all fill the header placement; give each its own placement group in the Fastfile',
-      'placement: “search”, “wide”, “moving” all fill the search placement; give each its own placement group in the Fastfile',
+      'placement: “header”, “wide” are all header images; deliver takes one per locale, so keep one',
+      'placement: “search”, “wide” are all search images; deliver takes one per locale, so keep one',
     ]);
   });
-  it('refuses images that would share a file in deliver’s discovery folders', () => {
+  it('warns of an image and a video sharing a placement, since only one can be uploaded', () => {
+    const shared = {
+      ...storyboard,
+      creatives: storyboard.creatives.filter(({ id }) => id === 'search' || id === 'moving'),
+    };
     const findings = checkIntegrity({
-      config: Config.parse({
-        ...config,
-        output: { ...config.output, metadata: '../fastlane/metadata' },
-      }),
-      storyboard,
+      config,
+      storyboard: shared,
       copy: new Map([['en-US', {}]]),
       manifests: new Map([['loop', manifest]]),
       stills: new Set(),
@@ -286,11 +287,10 @@ describe('checkIntegrity', () => {
     });
     expect(
       findings
-        .filter(({ rule }) => rule === 'discovery')
+        .filter(({ rule }) => rule === 'placement')
         .map(({ severity, message }) => `${severity}: ${message}`)
     ).toEqual([
-      'error: “header”, “wide” are all header images, but output.metadata holds one per locale; keep one, or upload creative_assets.json instead',
-      'error: “search”, “wide” are all search images, but output.metadata holds one per locale; keep one, or upload creative_assets.json instead',
+      'warning: “search”, “moving” fill the search placement with an image and a video; fastlane 2.243.0 uploads only the image, and once it takes videos, upload one or the other',
     ]);
   });
 });

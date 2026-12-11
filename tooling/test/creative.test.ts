@@ -3,8 +3,9 @@ import { creativeSafeArea } from '../src/devices.ts';
 import {
   creativeFileName,
   discoveredFiles,
-  imagesSharingDiscovery,
   placements,
+  sharedPlacementProblem,
+  sharedPlacements,
 } from '../src/render/placements.ts';
 import { Creative, Storyboard } from '../src/storyboard/schema.ts';
 
@@ -60,60 +61,81 @@ describe('placements', () => {
   const parse = (fields: Record<string, unknown>) => Creative.parse({ ...fields, device: 'X' });
   const universal = parse({ id: 'wide', slot: 'universal', size: '5244x2950', template: 'a' });
   const header = parse({ id: 'tall', slot: 'header', size: '3840x1646', template: 'b' });
+  const video = (id: string) =>
+    parse({
+      id,
+      slot: 'search',
+      size: '3000x2000',
+      template: 'c',
+      footage: { take: 'loop', scenes: [{ scene: 'opening' }] },
+    });
 
-  it('files a universal image under both placements, and each other creative under its own', () => {
-    expect(placements([universal, header], ['en-US'], '{slot}-{id}')).toEqual([
+  it('files a universal image under both placements, and each other image under its own', () => {
+    expect(placements([universal, header], ['en-US'], '{slot}-{id}', '/out').images).toEqual([
       {
         locale: 'en-US',
-        path: 'en-US/universal-wide.png',
+        path: '/out/en-US/universal-wide.png',
         placement_type: 'PRODUCT_PAGE_HEADER_ASSET',
         placement_group: 'DEFAULT_PROFILE',
       },
       {
         locale: 'en-US',
-        path: 'en-US/universal-wide.png',
+        path: '/out/en-US/universal-wide.png',
         placement_type: 'APP_STORE_SEARCH_RESULTS_ASSET',
         placement_group: 'DEFAULT_PROFILE',
       },
       {
         locale: 'en-US',
-        path: 'en-US/header-tall.png',
+        path: '/out/en-US/header-tall.png',
         placement_type: 'PRODUCT_PAGE_HEADER_ASSET',
         placement_group: 'DEFAULT_PROFILE',
       },
     ]);
   });
 
-  it('lists a video with its poster’s time code, and without one when it has no poster', () => {
-    const video = (id: string) =>
-      parse({
-        id,
-        slot: 'header',
-        size: '3840x1646',
-        template: 'c',
-        footage: { take: 'loop', scenes: [{ scene: 'opening' }] },
-      });
+  it('lists videos apart, with their poster’s time code, and without one when there is none', () => {
     const posters = new Map([['en-US/loop.mp4', '00:00:02:15']]);
-    expect(
-      placements([video('loop'), video('plain')], ['en-US'], '{id}', posters).map(
-        ({ path, preview_frame_time_code }) => [path, preview_frame_time_code]
-      )
-    ).toEqual([
-      ['en-US/loop.mp4', '00:00:02:15'],
-      ['en-US/plain.mp4', undefined],
+    const listed = placements([video('loop'), header], ['en-US'], '{id}', '/out', posters);
+    expect(listed.images.map(({ path }) => path)).toEqual(['/out/en-US/tall.png']);
+    expect(listed.videos).toEqual([
+      {
+        locale: 'en-US',
+        path: '/out/en-US/loop.mp4',
+        placement_type: 'APP_STORE_SEARCH_RESULTS_ASSET',
+        placement_group: 'DEFAULT_PROFILE',
+        preview_frame_time_code: '00:00:02:15',
+      },
     ]);
+    expect(placements([video('plain')], ['en-US'], '{id}', '/out').videos[0]).not.toHaveProperty(
+      'preview_frame_time_code'
+    );
     expect(creativeFileName(video('loop'), '{id}')).toBe('loop.mp4');
   });
 
   it('keeps a universal image out of search when it says so', () => {
     const headerOnly = { ...universal, search: false };
     expect(
-      placements([headerOnly], ['de-DE'], '{id}').map(({ placement_type }) => placement_type)
+      placements([headerOnly], ['de-DE'], '{id}', '/out').images.map(
+        ({ placement_type }) => placement_type
+      )
     ).toEqual(['PRODUCT_PAGE_HEADER_ASSET']);
   });
 
   it('names files from the pattern', () => {
     expect(creativeFileName(header, '{id}-{width}x{height}')).toBe('tall-3840x1646.png');
+  });
+
+  it('refuses two images or two videos for one placement, but not an image beside a video', () => {
+    const problems = (creatives: Creative[]) =>
+      sharedPlacements(creatives).map((shared) => sharedPlacementProblem(shared));
+    expect(problems([universal, header])).toEqual([
+      '“wide”, “tall” are all header images; deliver takes one per locale, so keep one',
+    ]);
+    expect(problems([video('a'), video('b')])).toEqual([
+      '“a”, “b” are all search videos; deliver takes one per locale, so keep one',
+    ]);
+    expect(problems([universal, video('a')])).toEqual([undefined]);
+    expect(problems([header, video('a')])).toEqual([]);
   });
 });
 
@@ -154,14 +176,6 @@ describe('discoveredFiles', () => {
 
   it('leaves videos out, since deliver discovers only images', () => {
     expect(names([video, header])).toEqual([['tall', 'header.png']]);
-  });
-
-  it('finds placements more than one image would fill, but not a video sharing one', () => {
-    expect(imagesSharingDiscovery([universal, header, search, video])).toEqual([
-      ['header', ['wide', 'tall']],
-      ['search', ['wide', 'result']],
-    ]);
-    expect(imagesSharingDiscovery([header, video])).toEqual([]);
   });
 });
 

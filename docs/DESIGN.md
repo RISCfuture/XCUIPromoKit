@@ -105,11 +105,13 @@ data on 2026-10-20.
   `<metadata>/<locale>/creative_assets/header.png` and `search_results.png`,
   `.jpg` or `.jpeg` when no `creative_assets` list is given. It finds images
   only, and skips custom product pages.
-  - `creative_assets.json` keeps each `path` relative to itself, so the
-    listing doesn't depend on where the folder is checked out or where
-    fastlane runs. Absolute paths would break in a committed listing or on
-    CI, and paths relative to fastlane's working directory depend on how the
-    lane is started.
+  - `creative_assets.json` is exactly what 2.243.0 validates: images only,
+    the four keys, absolute paths, and no locale's placement twice. A path
+    relative to the listing would fail `File.file?` from fastlane's working
+    directory, and a path relative to that directory depends on how the lane
+    is started. The cost is a listing tied to the checkout that rendered it.
+    Videos go to `creative_videos.json` in #30457's shape, so supporting them
+    later never puts a key 2.243.0 refuses into the images' listing.
   - Discovery is opt-in (`output.metadata`) rather than the default layout. It
     needs an unreleased fastlane, holds one image per placement and no videos,
     and writes into a folder that also holds hand-written metadata. The

@@ -1,11 +1,7 @@
 import type { Manifest } from '../capture/manifest.ts';
 import type { Config } from '../config.ts';
 import { creativeStillFolder } from '../devices.ts';
-import {
-  imagesSharingDiscovery,
-  placementsOf,
-  sharedDiscoveryMessage,
-} from '../render/placements.ts';
+import { sharedPlacementProblem, sharedPlacements } from '../render/placements.ts';
 import { PosterError, posterFrame, resolveTimeline, type Timeline } from '../storyboard/resolve.ts';
 import type { Copy, Creative, Storyboard } from '../storyboard/schema.ts';
 import { footageFits, isFootageFit, templateHooks } from '../storyboard/template.ts';
@@ -81,41 +77,25 @@ export function checkIntegrity({
       ...missingStills(subject, creative, hooks.stills, { locales: config.locales, stillFolders })
     );
   }
-  findings.push(...sharedPlacements(storyboard.creatives));
-  if (config.output.metadata !== undefined) findings.push(...sharedDiscovery(storyboard.creatives));
+  findings.push(...placementConflicts(storyboard.creatives));
   return findings;
 }
 
 /**
- * Refuses images that fill the same placement when render writes them for deliver's discovery,
- * which holds one image per placement in each locale.
+ * Refuses two images, or two videos, for one placement: deliver refuses one locale's placement
+ * twice. Warns of an image and a video sharing one, since only one of them can be uploaded.
  */
-function sharedDiscovery(creatives: readonly Creative[]): Finding[] {
-  return imagesSharingDiscovery(creatives).map(([placement, ids]) =>
-    error('creatives', 'discovery', sharedDiscoveryMessage(placement, ids))
-  );
-}
-
-/**
- * Warns where several creatives fill the same placement: deliver uploads each to its own placement
- * group, so the Fastfile must give them different groups.
- */
-function sharedPlacements(creatives: readonly Creative[]): Finding[] {
-  const byPlacement = Map.groupBy(
-    creatives.flatMap((creative) =>
-      placementsOf(creative).map((placement) => ({ placement, id: creative.id }))
-    ),
-    ({ placement }) => placement
-  );
-  return [...byPlacement]
-    .filter(([, sharing]) => sharing.length > 1)
-    .map(([placement, sharing]) =>
-      warning(
-        'creatives',
-        'placement',
-        `${sharing.map(({ id }) => `“${id}”`).join(', ')} all fill the ${placement} placement; give each its own placement group in the Fastfile`
-      )
+function placementConflicts(creatives: readonly Creative[]): Finding[] {
+  return sharedPlacements(creatives).map((shared) => {
+    const problem = sharedPlacementProblem(shared);
+    if (problem) return error('creatives', 'placement', problem);
+    const { placement, images, videos } = shared;
+    return warning(
+      'creatives',
+      'placement',
+      `${[...images, ...videos].map((id) => `“${id}”`).join(', ')} fill the ${placement} placement with an image and a video; fastlane 2.243.0 uploads only the image, and once it takes videos, upload one or the other`
     );
+  });
 }
 
 /** Warns of each still a creative's template names that wasn't captured for it in some locale. */

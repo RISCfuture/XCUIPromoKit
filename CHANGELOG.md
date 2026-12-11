@@ -15,20 +15,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (or `.jpg`). That is the layout `deliver`'s `discover_creative_assets`
   (fastlane PR #30829) reads, so a Fastfile needs no `creative_assets` list.
   A universal image becomes both files, unless it says `"search": false`.
-  Videos stay in `creative_assets.json` alone, since discovery reads only
+  Videos stay in `creative_videos.json` alone, since discovery reads only
   images. The render removes a file there whose placement no image fills any
-  more, and leaves other files alone. `promokit check` and `render` refuse
-  two images for one placement when the option is set. It is off by default,
-  so nothing changes for a 2.0.0 configuration.
+  more, and leaves other files alone. It is off by default.
 
 ### Changed
 
-- The README shows how to upload with fastlane 2.243.0: make each
-  `creative_assets.json` path absolute, and keep only the images, since 2.243.0
-  refuses videos and `preview_frame_time_code`. It also shows how to pass a
-  preview's poster to `deliver`, which takes one `preview_frame_time_code` for
-  every preview. `creative_assets.json` itself is unchanged: video entries
-  keep the shape of fastlane PR #30457.
+- **Breaking:** `creative_assets.json` is what fastlane 2.243.0's `deliver`
+  takes as `creative_assets`, as is. It lists images only, and each `path` is
+  absolute. 2.243.0 refused the 2.0.0 listing in two ways. It looked for each
+  relative path from fastlane's working directory, not the listing's folder.
+  It also refused video entries and their `preview_frame_time_code`.
+- Video creatives are listed in a new `creative_videos.json` beside it, in the
+  shape fastlane PR #30457 (planned for 2.244.0) takes. Add its entries once
+  fastlane takes videos.
+- Two images, or two videos, that fill the same placement are an error in
+  `promokit check` and `promokit render`, since `deliver` refuses one locale's
+  placement twice. They were a warning. An image and a video sharing a
+  placement are still a warning.
+- The README shows how to pass a preview's poster to `deliver`, which takes
+  one `preview_frame_time_code` for every preview.
+
+### Migration
+
+- In the Fastfile, pass `creative_assets.json` to `deliver` as it is. Drop the
+  step that joined each `path` to the listing's folder: the paths are already
+  absolute, and joining them again breaks them.
+- Don't commit the listings: their paths belong to the checkout that rendered
+  them.
+- Keep one image and one video at most for each placement.
 
 ### Fixed
 
