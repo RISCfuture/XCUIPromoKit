@@ -122,7 +122,7 @@ JSON Schemas for all three JSON files are in [`tooling/schema`](tooling/schema).
 | `promokit prepare <take>` | Joins the scenes' recordings and normalizes them to 30 fps at native resolution and measures how far the recorder ran behind the test's clock. It narrows each action to the frames it changed, and snaps each scene's start to the frame its screen appears. It warns where the recorder dropped frames: an action that changed nothing, or a scene whose footage ends before the screenshot the take saved as the scene finished. |
 | `promokit stills` | Captures stills on each configured device, appearance and locale, and fails if a run captures none. |
 | `promokit mac-stills` | Captures Mac stills from the test's attachments. It drives the real Mac, so take care not to run it alongside other UI automation. |
-| `promokit render [--only previews\|screenshots\|creatives]` | Renders into the folders `output` names, one per locale (by default `../fastlane/previews`, `../fastlane/screenshots`, `../fastlane/screenshots_mac` and `../fastlane/creative_assets`), where `deliver` finds them. Once every render succeeds, it replaces the files it rendered there last time and leaves anything else alone. |
+| `promokit render [--only previews\|screenshots\|creatives]` | Renders into the folders `output` names, one per locale (by default `../fastlane/previews`, `../fastlane/screenshots`, `../fastlane/screenshots_mac` and `../fastlane/creative_assets`), where `deliver` finds them. With `output.metadata`, it also copies each creative image into the metadata folder, for `deliver`'s `discover_creative_assets`. Once every render succeeds, it replaces the files it rendered there last time and leaves anything else alone. |
 | `promokit check [--json]` | Runs the compliance checks below. |
 | `promokit studio [preview] [--creative <id>]` | Opens Remotion Studio on a preview, to scrub through it while editing the storyboard, or on a creative asset with Apple's art safe area outlined. |
 | `promokit clean` | Deletes the simulators the app owns. |
@@ -210,6 +210,15 @@ A preview's `poster` names a scene and a moment `at` seconds after it
 arrives. `promokit render` writes its App Store Connect time code
 (`HH:MM:SS:FF`) beside the preview as `<name>-poster.txt`, and the frame as
 `<name>-poster.png`; `promokit check` warns if it falls during a transition.
+`deliver` (as of fastlane 2.243.0) takes one `preview_frame_time_code` for
+every preview it uploads, and skips the `.txt` and `.png` beside them. Pass
+the poster's time code when every preview shares it:
+
+```ruby
+previews = File.expand_path('previews', __dir__)
+poster = File.read(File.join(previews, 'en-US', 'IPHONE_67-0-preview-poster.txt')).strip
+deliver(app_previews_path: previews, preview_frame_time_code: poster)
+```
 
 A caption's delay and a zoom's start count from the scene's arrival, once its
 transition has finished. Easings are `linear` or a cubic Bézier's four control
@@ -269,22 +278,79 @@ beside it as `<name>-poster.txt`, with its frame as `<name>-poster.png`.
 `promokit render` writes each asset to `output.creatives`, one folder per
 locale, named by `creativeNames` (by default `{id}`; `{slot}`, `{width}` and
 `{height}` also work). Beside the folders, `creative_assets.json` lists every
-asset's placements as `{locale, path, placement_type, placement_group}`, with
-`path` relative to it. A video with a `poster` also carries
-`preview_frame_time_code`; without one, Apple picks the frame. The placement
-group is `DEFAULT_PROFILE`, the only group App Store Connect's reference data
-gives either placement. That is the shape of `deliver`'s `creative_assets`
-option, so the Fastfile only makes each path absolute:
+asset's placements as `{locale, path, placement_type, placement_group}`. A
+video with a `poster` also carries `preview_frame_time_code`; without one,
+Apple picks the frame. The placement group is `DEFAULT_PROFILE`, the only
+group App Store Connect's reference data gives either placement.
+
+```text
+fastlane/creative_assets/
+  creative_assets.json
+  en-US/
+    wide.png              a universal image, listed under both placements
+    moving.mp4            a header video
+    moving-poster.png     its poster frame, for review
+    moving-poster.txt     its poster's time code
+```
+
+```json
+[
+  { "locale": "en-US", "path": "en-US/wide.png", "placement_type": "PRODUCT_PAGE_HEADER_ASSET", "placement_group": "DEFAULT_PROFILE" },
+  { "locale": "en-US", "path": "en-US/wide.png", "placement_type": "APP_STORE_SEARCH_RESULTS_ASSET", "placement_group": "DEFAULT_PROFILE" },
+  { "locale": "en-US", "path": "en-US/moving.mp4", "placement_type": "PRODUCT_PAGE_HEADER_ASSET", "placement_group": "DEFAULT_PROFILE", "preview_frame_time_code": "00:00:02:15" }
+]
+```
+
+Each entry is in the shape of `deliver`'s `creative_assets` option, except
+that `path` is relative to `creative_assets.json`. That way the listing stays
+right wherever the folder is checked out. `deliver` checks each path as given,
+against the directory fastlane runs its actions in, so the Fastfile makes each
+path absolute.
+
+fastlane 2.243.0 takes images. Its `deliver` refuses any entry for a video,
+and refuses `preview_frame_time_code`, so keep only the images until fastlane
+takes videos (PR #30457, planned for 2.244.0):
 
 ```ruby
 directory = File.expand_path('creative_assets', __dir__)
-listing = File.read(File.join(directory, 'creative_assets.json'))
-creative_assets = JSON.parse(listing).map do |entry|
-  entry.merge('path' => File.join(directory, entry['path']))
-end
+creative_assets = JSON.parse(File.read(File.join(directory, 'creative_assets.json')))
+  .map { |entry| entry.merge('path' => File.join(directory, entry['path'])) }
+  .select { |entry| %w[.png .jpg].include?(File.extname(entry['path'])) } # until fastlane takes videos
+
+deliver(creative_assets:, overwrite_creative_assets: true)
 ```
 
-`deliver` takes images with fastlane PR #30442 and videos with PR #30457.
+### Letting `deliver` find the images
+
+fastlane PR #30829 adds `discover_creative_assets: true`. When it's set and
+`creative_assets` is left out, `deliver` reads each locale's
+`creative_assets/header.png` and `creative_assets/search_results.png` (or
+`.jpg`) from its metadata folder. To write them there, name that folder in
+`promokit.json`:
+
+```json
+{
+  "output": { "metadata": "../fastlane/metadata" }
+}
+```
+
+`promokit render` then copies each creative image into it as well:
+
+```text
+fastlane/metadata/en-US/creative_assets/
+  header.png            the universal image "wide", or a header image
+  search_results.png    "wide" again, unless it says "search": false
+```
+
+It replaces only the files it wrote there, and it removes one whose placement
+no image fills any more, since `deliver` uploads every file it finds. The
+discovery folder holds one image per placement, so it can't take two header
+images, or a universal image beside a search image. `promokit check` and
+`render` refuse those. Videos aren't discovered: they stay in
+`output.creatives` and `creative_assets.json` alone, and a `creative_assets`
+list in the Fastfile (even an empty one) turns discovery off. `deliver`
+uploads a universal image once for each file. `output.metadata` is off unless
+you set it, so `creative_assets.json` works as before.
 
 Apple's templates mark an art safe area: the part every device's crop keeps.
 `promokit studio --creative <id>` outlines it; renders never include it.

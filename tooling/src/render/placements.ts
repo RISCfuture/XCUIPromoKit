@@ -73,6 +73,56 @@ export function placementsOf({ slot, search }: Creative): (keyof typeof placemen
   return search ? ['header', 'search'] : ['header'];
 }
 
+/**
+ * The folder, in each locale folder of deliver's metadata, that its `discover_creative_assets`
+ * reads (fastlane PR #30829).
+ */
+export const discoveryFolder = 'creative_assets';
+
+/** The name, before the extension, deliver's discovery gives each placement's image. */
+const discoveryNames = { header: 'header', search: 'search_results' } as const;
+
+/**
+ * The files deliver's discovery reads, one for each placement an image fills: a universal image
+ * becomes both the header and the search-results image. Discovery reads no videos, so they are
+ * left out.
+ */
+export function discoveredFiles(
+  creatives: readonly Creative[]
+): { creative: Creative; file: string }[] {
+  return creatives
+    .filter(({ footage }) => !footage)
+    .flatMap((creative) =>
+      placementsOf(creative).map((placement) => ({
+        creative,
+        file: `${discoveryNames[placement]}.${creative.format}`,
+      }))
+    );
+}
+
+/**
+ * The placements more than one image would fill, with the ids of those images. Discovery holds one
+ * image per placement in each locale, so these can't be written for it.
+ */
+export function imagesSharingDiscovery(
+  creatives: readonly Creative[]
+): [keyof typeof placementTypes, string[]][] {
+  const byPlacement = Map.groupBy(
+    creatives
+      .filter(({ footage }) => !footage)
+      .flatMap((creative) => placementsOf(creative).map((placement) => ({ placement, creative }))),
+    ({ placement }) => placement
+  );
+  return [...byPlacement]
+    .filter(([, sharing]) => sharing.length > 1)
+    .map(([placement, sharing]) => [placement, sharing.map(({ creative }) => creative.id)]);
+}
+
+/** Why the images sharing `placement` can't all be written for deliver's discovery. */
+export function sharedDiscoveryMessage(placement: string, ids: readonly string[]): string {
+  return `${ids.map((id) => `“${id}”`).join(', ')} are all ${placement} images, but output.metadata holds one per locale; keep one, or upload creative_assets.json instead`;
+}
+
 /** Writes creative_assets.json into `directory`, the root of the creative output. */
 export async function writePlacements(directory: string, entries: Placement[]) {
   await writeFile(

@@ -266,7 +266,7 @@ export const Creative = z
     size: PixelSize.describe(
       'header: 3840x1646 or 5244x2950; search: 3:2 from 1920x1280 to 3840x2560, or 5244x2950; universal: 5244x2950.'
     ),
-    format: z.enum(['png', 'jpg']).default('png').describe('JPG only for a 3840x1646 header.'),
+    format: z.enum(['png', 'jpg']).default('png').describe('JPG only for a 3:2 search image.'),
     template: z
       .string()
       .min(1)

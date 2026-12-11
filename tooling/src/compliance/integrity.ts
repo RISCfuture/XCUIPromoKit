@@ -1,7 +1,11 @@
 import type { Manifest } from '../capture/manifest.ts';
 import type { Config } from '../config.ts';
 import { creativeStillFolder } from '../devices.ts';
-import { placementsOf } from '../render/placements.ts';
+import {
+  imagesSharingDiscovery,
+  placementsOf,
+  sharedDiscoveryMessage,
+} from '../render/placements.ts';
 import { PosterError, posterFrame, resolveTimeline, type Timeline } from '../storyboard/resolve.ts';
 import type { Copy, Creative, Storyboard } from '../storyboard/schema.ts';
 import { footageFits, isFootageFit, templateHooks } from '../storyboard/template.ts';
@@ -78,7 +82,18 @@ export function checkIntegrity({
     );
   }
   findings.push(...sharedPlacements(storyboard.creatives));
+  if (config.output.metadata !== undefined) findings.push(...sharedDiscovery(storyboard.creatives));
   return findings;
+}
+
+/**
+ * Refuses images that fill the same placement when render writes them for deliver's discovery,
+ * which holds one image per placement in each locale.
+ */
+function sharedDiscovery(creatives: readonly Creative[]): Finding[] {
+  return imagesSharingDiscovery(creatives).map(([placement, ids]) =>
+    error('creatives', 'discovery', sharedDiscoveryMessage(placement, ids))
+  );
 }
 
 /**

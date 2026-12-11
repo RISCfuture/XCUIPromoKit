@@ -878,7 +878,7 @@
           },
           "format": {
             "default": "png",
-            "description": "JPG only for a 3840x1646 header.",
+            "description": "JPG only for a 3:2 search image.",
             "type": "string",
             "enum": [
               "png",

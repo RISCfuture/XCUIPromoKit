@@ -41,6 +41,24 @@ describe('publish', () => {
     expect(await published()).toEqual(['a.png']);
   });
 
+  it('empties what it rendered before when told to, even for an empty batch', async () => {
+    await stageFiles('a.png');
+    await publish(staging, destination);
+    await writeFile(path.join(destination, 'mine.png'), 'kept');
+
+    await stageFiles();
+    await publish(staging, destination, { clearIfEmpty: true });
+
+    expect(await published()).toEqual(['mine.png']);
+  });
+
+  it('makes no folder for an empty batch it was told to clear', async () => {
+    await stageFiles();
+    await publish(staging, destination, { clearIfEmpty: true });
+
+    await expect(readdir(destination)).rejects.toThrow();
+  });
+
   it('refuses a manifest that reaches outside the folder', async () => {
     await stageFiles('a.png');
     await publish(staging, destination);

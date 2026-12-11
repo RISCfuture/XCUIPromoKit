@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { creativeSafeArea } from '../src/devices.ts';
-import { creativeFileName, placements } from '../src/render/placements.ts';
+import {
+  creativeFileName,
+  discoveredFiles,
+  imagesSharingDiscovery,
+  placements,
+} from '../src/render/placements.ts';
 import { Creative, Storyboard } from '../src/storyboard/schema.ts';
 
 const creative = (fields: Record<string, unknown>) =>
@@ -109,6 +114,54 @@ describe('placements', () => {
 
   it('names files from the pattern', () => {
     expect(creativeFileName(header, '{id}-{width}x{height}')).toBe('tall-3840x1646.png');
+  });
+});
+
+describe('discoveredFiles', () => {
+  const parse = (fields: Record<string, unknown>) => Creative.parse({ ...fields, device: 'X' });
+  const universal = parse({ id: 'wide', slot: 'universal', size: '5244x2950', template: 'a' });
+  const header = parse({ id: 'tall', slot: 'header', size: '3840x1646', template: 'b' });
+  const search = parse({
+    id: 'result',
+    slot: 'search',
+    size: '3840x2560',
+    format: 'jpg',
+    template: 'c',
+  });
+  const video = parse({
+    id: 'moving',
+    slot: 'header',
+    size: '3840x1646',
+    template: 'd',
+    footage: { take: 'loop', scenes: [{ scene: 'opening' }] },
+  });
+  const names = (creatives: Creative[]) =>
+    discoveredFiles(creatives).map(({ creative, file }) => [creative.id, file]);
+
+  it('writes a universal image as both the header and the search-results image', () => {
+    expect(names([universal])).toEqual([
+      ['wide', 'header.png'],
+      ['wide', 'search_results.png'],
+    ]);
+  });
+
+  it('keeps each image’s format, and a universal image out of search when it says so', () => {
+    expect(names([{ ...universal, search: false }, search])).toEqual([
+      ['wide', 'header.png'],
+      ['result', 'search_results.jpg'],
+    ]);
+  });
+
+  it('leaves videos out, since deliver discovers only images', () => {
+    expect(names([video, header])).toEqual([['tall', 'header.png']]);
+  });
+
+  it('finds placements more than one image would fill, but not a video sharing one', () => {
+    expect(imagesSharingDiscovery([universal, header, search, video])).toEqual([
+      ['header', ['wide', 'tall']],
+      ['search', ['wide', 'result']],
+    ]);
+    expect(imagesSharingDiscovery([header, video])).toEqual([]);
   });
 });
 

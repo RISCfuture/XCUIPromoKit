@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `output.metadata` in `promokit.json` names `deliver`'s metadata folder.
+  When it's set, `promokit render` also copies each creative image into
+  `<locale>/creative_assets/` there, as `header.png` and `search_results.png`
+  (or `.jpg`). That is the layout `deliver`'s `discover_creative_assets`
+  (fastlane PR #30829) reads, so a Fastfile needs no `creative_assets` list.
+  A universal image becomes both files, unless it says `"search": false`.
+  Videos stay in `creative_assets.json` alone, since discovery reads only
+  images. The render removes a file there whose placement no image fills any
+  more, and leaves other files alone. `promokit check` and `render` refuse
+  two images for one placement when the option is set. It is off by default,
+  so nothing changes for a 2.0.0 configuration.
+
+### Changed
+
+- The README shows how to upload with fastlane 2.243.0: make each
+  `creative_assets.json` path absolute, and keep only the images, since 2.243.0
+  refuses videos and `preview_frame_time_code`. It also shows how to pass a
+  preview's poster to `deliver`, which takes one `preview_frame_time_code` for
+  every preview. `creative_assets.json` itself is unchanged: video entries
+  keep the shape of fastlane PR #30457.
+
 ### Fixed
 
 - A rendered ProRes master shows the colours its preview does. Its colour
@@ -22,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marks each tap at the first frame that changes around the touch, and only
   failing that at the first frame that changes anywhere, which a shimmer
   elsewhere could put up to an action's whole window early.
+- The storyboard schema said JPG is only for a 3840×1646 header. Only a 3:2
+  search image may be JPG, as the storyboard has always enforced.
 - An iPad's status bar shows Apple's date, Tuesday, January 9, beside 9:41,
   not the day the take was recorded, and every device shows a full battery
   that isn't charging, as Apple's marketing images do.

@@ -84,6 +84,11 @@ export const Config = z
         creatives: relativePath
           .default('../fastlane/creative_assets')
           .describe('Also holds creative_assets.json, listing each placement for deliver.'),
+        metadata: relativePath
+          .optional()
+          .describe(
+            "deliver's metadata_path, such as ../fastlane/metadata. When set, render also writes each creative image to <locale>/creative_assets/header.png and search_results.png (or .jpg) there, for deliver's discover_creative_assets; a universal image becomes both. Videos are listed only in creative_assets.json."
+          ),
       })
       .strict()
       .prefault({})

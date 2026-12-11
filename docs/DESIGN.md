@@ -94,11 +94,30 @@ data on 2026-10-20.
   (`appAssetLibraryImages`, `appAssetLibraryVideos`,
   `appAssetLibraryPlacements`, with placement types
   `PRODUCT_PAGE_HEADER_ASSET` and `APP_STORE_SEARCH_RESULTS_ASSET`, each in
-  the one placement group `DEFAULT_PROFILE`). fastlane PR #30442 adds
-  `deliver`'s `creative_assets` option and Spaceship models for images, and
-  PR #30457 extends them to video. Its entries are exactly `locale`, `path`,
-  `placement_type` and `placement_group`, plus `preview_frame_time_code` for a
-  video; unknown keys are an error.
+  the one placement group `DEFAULT_PROFILE`). fastlane 2.243.0 (PR #30442)
+  adds `deliver`'s `creative_assets` option and Spaceship models for images.
+  Its entries are exactly `locale`, `path`, `placement_type` and
+  `placement_group`; any other key is an error, the path must be a PNG or JPEG
+  file as seen from fastlane's working directory, and the version must be
+  editable. PR #30457 (planned for 2.244.0) extends it to video (MP4, M4V or
+  MOV), with an optional `preview_frame_time_code` for a video alone. PR #30829
+  adds `discover_creative_assets`, which reads
+  `<metadata>/<locale>/creative_assets/header.png` and `search_results.png`,
+  `.jpg` or `.jpeg` when no `creative_assets` list is given. It finds images
+  only, and skips custom product pages.
+  - `creative_assets.json` keeps each `path` relative to itself, so the
+    listing doesn't depend on where the folder is checked out or where
+    fastlane runs. Absolute paths would break in a committed listing or on
+    CI, and paths relative to fastlane's working directory depend on how the
+    lane is started.
+  - Discovery is opt-in (`output.metadata`) rather than the default layout. It
+    needs an unreleased fastlane, holds one image per placement and no videos,
+    and writes into a folder that also holds hand-written metadata. The
+    listing has none of those limits, and 2.0.0 configurations keep working
+    unchanged.
+  - `deliver` still uploads app previews with one `preview_frame_time_code`
+    for them all, so a preview's own poster reaches App Store Connect only
+    through the Fastfile.
 
 ## Capture pitfalls the tooling handles
 

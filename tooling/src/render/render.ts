@@ -1,4 +1,4 @@
-import { readdir, writeFile } from 'node:fs/promises';
+import { copyFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bundle } from '@remotion/bundler';
@@ -22,7 +22,16 @@ import { readHighlights } from './highlights.ts';
 import { readWindow } from './window.ts';
 import { encodeCreativeVideo, encodePreview, flattenImage, tagMasterColors } from './encode.ts';
 import { creativeFiles, creativeProps, renderCreative } from './creative.ts';
-import { clearPlacements, creativeFileName, placements, writePlacements } from './placements.ts';
+import {
+  clearPlacements,
+  creativeFileName,
+  discoveredFiles,
+  discoveryFolder,
+  imagesSharingDiscovery,
+  placements,
+  sharedDiscoveryMessage,
+  writePlacements,
+} from './placements.ts';
 import { prepareStaging, publish } from './publish.ts';
 import { preparedTake } from './takes.ts';
 import { stage, stagePaths, type Stage } from './stage.ts';
@@ -34,8 +43,11 @@ const masterImageFormat = 'png';
 
 export type RenderKind = 'previews' | 'screenshots' | 'creatives';
 
-/** The folders promokit renders into, as promokit.json names them. */
-export type Output = keyof Project['config']['output'];
+/**
+ * The folders promokit renders into, as promokit.json names them. The metadata folder only receives
+ * copies of the creative images, in each locale's creative_assets folder.
+ */
+export type Output = Exclude<keyof Project['config']['output'], 'metadata'>;
 
 /** The still folder the Mac's stills are captured into. Its screenshots render apart. */
 export const macDevice = 'mac';
@@ -73,7 +85,7 @@ export function outputDirectory(project: Project, output: Output, locale: string
 }
 
 /** Where renders for one output folder wait until the whole batch has rendered. */
-function stagingDirectory(project: Project, output: Output, locale: string) {
+export function stagingDirectory(project: Project, output: Output, locale: string) {
   return path.join(project.workDirectory, 'renders', 'staged', output, locale);
 }
 
@@ -164,8 +176,16 @@ async function renderPoster(
 
 async function renderCreatives(session: Session, creatives: Creative[]) {
   const { project } = session;
+  if (project.config.output.metadata !== undefined) {
+    const shared = imagesSharingDiscovery(creatives);
+    if (shared.length > 0)
+      throw new Error(
+        shared.map(([placement, ids]) => sharedDiscoveryMessage(placement, ids)).join('\n')
+      );
+  }
   if (creatives.length === 0) {
     await clearPlacements(project.resolve(project.config.output.creatives));
+    await publishDiscovery(project, [...session.copy.keys()], creatives);
     return;
   }
   const { creativeNames } = project.config;
@@ -194,10 +214,44 @@ async function renderCreatives(session: Session, creatives: Creative[]) {
       outputDirectory(project, 'creatives', locale)
     );
   }
+  await publishDiscovery(project, [...session.copy.keys()], creatives);
   await writePlacements(
     project.resolve(project.config.output.creatives),
     placements(creatives, [...session.copy.keys()], creativeNames, posters)
   );
+}
+
+/** Where deliver's discovery reads one locale's creative images, if promokit.json asks for it. */
+export function discoveryDirectory(project: Project, locale: string): string | undefined {
+  const { metadata } = project.config.output;
+  if (metadata === undefined) return undefined;
+  return path.join(project.resolve(metadata), locale, discoveryFolder);
+}
+
+/**
+ * Copies each locale's rendered creative images into the metadata folder under the names deliver's
+ * discovery reads, replacing those it copied last time, and removing them where no image fills
+ * their placement any more, since every file there gets uploaded.
+ */
+export async function publishDiscovery(
+  project: Project,
+  locales: readonly string[],
+  creatives: readonly Creative[]
+) {
+  for (const locale of locales) {
+    const destination = discoveryDirectory(project, locale);
+    if (destination === undefined) return;
+    const staging = path.join(project.workDirectory, 'renders', 'staged', 'metadata', locale);
+    await prepareStaging(staging);
+    for (const { creative, file } of discoveredFiles(creatives)) {
+      const rendered = creativeFileName(creative, project.config.creativeNames);
+      await copyFile(
+        path.join(stagingDirectory(project, 'creatives', locale), rendered),
+        path.join(staging, file)
+      );
+    }
+    await publish(staging, destination, { clearIfEmpty: true });
+  }
 }
 
 /**

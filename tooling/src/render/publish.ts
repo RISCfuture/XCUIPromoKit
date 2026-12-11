@@ -21,14 +21,21 @@ export async function prepareStaging(staging: string) {
 /**
  * Moves a finished batch of renders from `staging` into `destination`, replacing the files the last
  * batch put there and leaving anything else alone. Does nothing for an empty batch, so an output
- * nothing was rendered for keeps what it had.
+ * nothing was rendered for keeps what it had, unless `clearIfEmpty`: then an empty batch removes
+ * what the last one put there, for a folder whose files are themselves what gets uploaded.
  */
-export async function publish(staging: string, destination: string) {
+export async function publish(
+  staging: string,
+  destination: string,
+  { clearIfEmpty = false }: { clearIfEmpty?: boolean } = {}
+) {
   const rendered = (await readdir(staging).catch(() => [])).filter((file) => !file.startsWith('.'));
-  if (rendered.length === 0) return;
+  if (rendered.length === 0 && !clearIfEmpty) return;
+  const previous = await previouslyRendered(destination);
+  if (rendered.length === 0 && previous.length === 0) return;
 
   await mkdir(destination, { recursive: true });
-  for (const file of await previouslyRendered(destination)) {
+  for (const file of previous) {
     await rm(path.join(destination, file), { force: true });
   }
   for (const file of rendered) {

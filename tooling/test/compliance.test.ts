@@ -270,4 +270,27 @@ describe('checkIntegrity', () => {
       'placement: “search”, “wide”, “moving” all fill the search placement; give each its own placement group in the Fastfile',
     ]);
   });
+  it('refuses images that would share a file in deliver’s discovery folders', () => {
+    const findings = checkIntegrity({
+      config: Config.parse({
+        ...config,
+        output: { ...config.output, metadata: '../fastlane/metadata' },
+      }),
+      storyboard,
+      copy: new Map([['en-US', {}]]),
+      manifests: new Map([['loop', manifest]]),
+      stills: new Set(),
+      stillFolders: new Map(),
+      screenshotFiles: new Set(),
+      templates: new Map(),
+    });
+    expect(
+      findings
+        .filter(({ rule }) => rule === 'discovery')
+        .map(({ severity, message }) => `${severity}: ${message}`)
+    ).toEqual([
+      'error: “header”, “wide” are all header images, but output.metadata holds one per locale; keep one, or upload creative_assets.json instead',
+      'error: “search”, “wide” are all search images, but output.metadata holds one per locale; keep one, or upload creative_assets.json instead',
+    ]);
+  });
 });

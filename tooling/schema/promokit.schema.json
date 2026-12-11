@@ -201,6 +201,11 @@
           "description": "Also holds creative_assets.json, listing each placement for deliver.",
           "type": "string",
           "minLength": 1
+        },
+        "metadata": {
+          "description": "deliver's metadata_path, such as ../fastlane/metadata. When set, render also writes each creative image to <locale>/creative_assets/header.png and search_results.png (or .jpg) there, for deliver's discover_creative_assets; a universal image becomes both. Videos are listed only in creative_assets.json.",
+          "type": "string",
+          "minLength": 1
         }
       },
       "additionalProperties": false
