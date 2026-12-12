@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A preview no longer shows a moment of the app quitting, such as the home
+  screen, where one scene cuts to the next. `prepare` measures how far the
+  recording runs behind the test by the screen change nearest each scene's
+  opening action. It took the strongest change within two seconds, which could
+  be one a later action caused, such as a keyboard rising; that overstated the
+  lag, and every scene's stretch shifted past its recording's cut.
+
 ## [3.0.0] - 2026-12-11
 
 ### Added

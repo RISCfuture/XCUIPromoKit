@@ -97,6 +97,16 @@ describe('estimateLag', () => {
     ).toBeCloseTo(0.7);
   });
 
+  it('credits an action with the change nearest it, not a stronger one a later action caused', () => {
+    expect(
+      estimateLag(take, [
+        { time: 2.5, score: 7 },
+        { time: 5.5, score: 9 },
+        { time: 8.6, score: 7 },
+      ])
+    ).toBe(0);
+  });
+
   it('ignores changes too faint to be a new screen', () => {
     expect(estimateLag(take, [{ time: 2.5, score: 2 }])).toBeUndefined();
   });

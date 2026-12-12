@@ -1,4 +1,4 @@
-import { strongestChange, type SceneChange } from './snap.ts';
+import type { SceneChange } from './snap.ts';
 import type { Take } from './take.ts';
 
 type Segment = Take['segments'][number];
@@ -57,7 +57,9 @@ export function parseMotion(
 /**
  * How far the footage runs behind the test's clock: the median, over the actions that bring on
  * each scene after the first, of how far outside the action's window its change of screen falls.
- * `undefined` when no such change shows up.
+ * An action's change is the one nearest its window, so a stronger change that a later action
+ * caused within reach, such as a keyboard rising, isn't taken for it. `undefined` when no such
+ * change shows up.
  */
 export function estimateLag(
   take: Take,
@@ -65,16 +67,35 @@ export function estimateLag(
   options = defaultActivityOptions
 ): number | undefined {
   const gaps = scenesOpeningActivities(take).flatMap(({ start, end }) => {
-    const change = strongestChange(
-      changes,
-      start - options.reach,
-      end + options.reach,
-      options.threshold
-    );
-    if (!change) return [];
-    return [Math.min(0, change.time - start) + Math.max(0, change.time - end)];
+    const nearest = changes
+      .filter(({ time, score }) => score >= options.threshold && reaches(time, start, end, options))
+      .map((change) => ({ change, gap: gapOutside(change.time, start, end) }))
+      .reduce<{ change: SceneChange; gap: number } | undefined>(
+        (best, candidate) => (best && closerOrStronger(best, candidate) ? best : candidate),
+        undefined
+      );
+    return nearest ? [nearest.gap] : [];
   });
   return median(gaps);
+}
+
+/** Whether `time` falls within `options.reach` of the window `[start, end]`. */
+function reaches(time: number, start: number, end: number, options: ActivityOptions) {
+  return time >= start - options.reach && time <= end + options.reach;
+}
+
+/** How far `time` falls outside `[start, end]`, negative before it. */
+function gapOutside(time: number, start: number, end: number) {
+  return Math.min(0, time - start) + Math.max(0, time - end);
+}
+
+/** Whether `best` is nearer its action than `candidate`, or as near and stronger. */
+function closerOrStronger(
+  best: { change: SceneChange; gap: number },
+  candidate: { change: SceneChange; gap: number }
+) {
+  const distance = Math.abs(best.gap) - Math.abs(candidate.gap);
+  return distance < 0 || (distance === 0 && best.change.score >= candidate.change.score);
 }
 
 /** The activity of each scene's first action, for every scene after the first. */
