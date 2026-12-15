@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** Capture tests are Swift Testing UI tests (Xcode 27.3). The
+  library links XCUIAutomation and Swift Testing instead of XCTest, and needs
+  XCUITestKit 2.0.0.
+- **Breaking:** `PromoStill`'s captures take no `in:` test case. Without a still
+  directory they attach to the current Swift Testing test, and they take
+  `sourceLocation:` for the attachment.
+- **Breaking:** Outside `promokit record`, `PromoTake` cancels the test, which
+  reports as skipped, and takes `sourceLocation:` for the cancellation.
+- **Breaking:** `PromoTake` is async. `scene`, `keep`, `keepTail`, `hold`,
+  `holdOnScreenshot` and the interactions (`tap`, `setSwitch`, `type`,
+  `openAndHold`, `drag`, `trace`, `scroll`) are awaited, and a scene's steps
+  may await. Its holds suspend the test rather than sleep the thread: in an
+  async test that goes about twenty seconds without suspending, XCUIAutomation's
+  waits stop waiting.
+- **Breaking:** `test` in `promokit.json`'s takes, `stills` and `mac` names a
+  Swift Testing function, ending in its parentheses, such as
+  ``"AppUITests/`Store screenshots`/`captures the stills`()"``.
+- `trace(through:)` records a Swift Testing issue when the touch can't be
+  synthesized, such as off an element that doesn't exist, rather than crashing
+  the test runner.
+- **Breaking:** `PromoStill` throws the new `StillError.emptyScreenshot` for an
+  empty screenshot, rather than crashing or saving an empty still.
+- The README describes macOS 27.3's Privacy & Security settings for Mac
+  capture tests.
+
+### Migration
+
+- Rewrite each capture test as a `@MainActor` Swift Testing suite with `@Test`
+  functions, importing `Testing` and `XCUIAutomation` rather than `XCTest`.
+- Drop `in: self` from `PromoStill` calls.
+- Mark each recording test `async` and `await` the take's calls.
+- Update each `test` in `promokit.json` to the Swift Testing identifier, and
+  depend on the tooling at the same tag.
+
 ## [3.0.1] - 2026-12-11
 
 ### Fixed

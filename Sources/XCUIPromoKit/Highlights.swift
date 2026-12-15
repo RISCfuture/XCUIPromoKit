@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import XCTest
+import XCUIAutomation
 
 #if os(macOS)
   import AppKit
@@ -33,7 +33,7 @@ struct Highlights: Encodable {
     of element: XCUIElement?
   ) throws {
     guard let pixels = Self.pixelSize(of: screenshot.pngRepresentation) else {
-      preconditionFailure("XCTest's screenshot isn't a readable PNG")
+      preconditionFailure("XCUIAutomation's screenshot isn't a readable PNG")
     }
     try self.init(
       named: name,

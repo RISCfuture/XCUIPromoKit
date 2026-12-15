@@ -1,6 +1,6 @@
 public import Foundation
-import UniformTypeIdentifiers
-public import XCTest
+public import Testing
+public import XCUIAutomation
 
 /**
  Captures stills for App Store screenshots.
@@ -9,10 +9,10 @@ public import XCTest
  each still is written straight to that directory as `<name>.png`. That directory belongs to the
  one run, so simultaneous runs for different apps can't mix up their stills, as they can in
  fastlane snapshot's shared cache. Without it, as on the Mac, where the host exports attachments
- from the result bundle, each still is attached to the test.
+ from the result bundle, each still is attached to the current Swift Testing test.
 
  ```swift
- try PromoStill.capture("0-results-moderate-risk", in: self)
+ try PromoStill.capture("0-results-moderate-risk")
  ```
  */
 @MainActor
@@ -37,25 +37,25 @@ public enum PromoStill {
        beside the still as `<name>.highlights.json`, in the still's pixels, for brand.css to style.
      - timeout: If set, captures again until two captures in a row are identical, so scrollbars
        and animations have come to rest, for at most this long.
-     - testCase: The test to attach the still to when there's no still directory.
      - environment: Where to look for ``directoryVariable``.
-   - Throws: ``StillError`` if the name is invalid, the screen doesn't settle in time, a region
-     lies wholly off the still, or a file can't be written.
+     - sourceLocation: Where to attribute the still when it's attached to the test.
+   - Throws: ``StillError`` if the name is invalid, the screenshot is empty, the screen doesn't
+     settle in time, a region lies wholly off the still, or a file can't be written.
    */
   public static func capture(
     _ name: String,
     of element: XCUIElement? = nil,
     highlighting regions: [[XCUIElement]] = [],
     settlingWithin timeout: Duration? = nil,
-    in testCase: XCTestCase,
-    environment: [String: String] = ProcessInfo.processInfo.environment
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    sourceLocation: SourceLocation = #_sourceLocation
   ) throws {
     guard isValid(name: name) else { throw StillError.invalidName(name) }
     let screenshot =
       if let timeout {
         try settledScreenshot(named: name, of: element, within: timeout)
       } else {
-        self.screenshot(of: element)
+        try self.screenshot(named: name, of: element)
       }
     let highlights =
       regions.isEmpty
@@ -65,16 +65,16 @@ public enum PromoStill {
       screenshot.pngRepresentation,
       as: "png",
       for: name,
-      in: testCase,
-      environment: environment
+      environment: environment,
+      sourceLocation: sourceLocation
     )
     if let highlights {
       try save(
         highlights.json(),
         as: Highlights.suffix,
         for: name,
-        in: testCase,
-        environment: environment
+        environment: environment,
+        sourceLocation: sourceLocation
       )
     }
   }
@@ -84,8 +84,12 @@ public enum PromoStill {
       && name.unicodeScalars.allSatisfy { allowedNameCharacters.contains($0) && $0.isASCII }
   }
 
-  private static func screenshot(of element: XCUIElement?) -> XCUIScreenshot {
-    element?.screenshot() ?? XCUIScreen.main.screenshot()
+  private static func screenshot(named name: String, of element: XCUIElement?) throws
+    -> XCUIScreenshot
+  {
+    let screenshot = element?.screenshot() ?? XCUIScreen.main.screenshot()
+    guard !screenshot.pngRepresentation.isEmpty else { throw StillError.emptyScreenshot(name) }
+    return screenshot
   }
 
   private static func settledScreenshot(
@@ -95,9 +99,9 @@ public enum PromoStill {
   ) throws -> XCUIScreenshot {
     let clock = ContinuousClock()
     let deadline = clock.now + timeout
-    var previous = screenshot(of: element)
+    var previous = try screenshot(named: name, of: element)
     repeat {
-      let current = screenshot(of: element)
+      let current = try screenshot(named: name, of: element)
       if current.pngRepresentation == previous.pngRepresentation { return current }
       previous = current
     } while clock.now < deadline
@@ -105,26 +109,21 @@ public enum PromoStill {
   }
 
   /**
-   Writes `data` to `<name>.<suffix>` in the still directory or, without one, attaches it to the test
-   under that name less its extension, so `promokit` exports it under the same file name.
+   Writes `data` to `<name>.<suffix>` in the still directory or, without one, attaches it to the
+   current test under that file name, which `promokit` exports it as.
    */
   static func save(
     _ data: Data,
     as suffix: String,
     for name: String,
-    in testCase: XCTestCase,
-    environment: [String: String]
+    environment: [String: String],
+    sourceLocation: SourceLocation
   ) throws {
-    let file = URL(filePath: "\(name).\(suffix)")
+    let file = "\(name).\(suffix)"
     if let directory = environment[directoryVariable] {
-      try write(data, to: file.lastPathComponent, for: name, in: directory)
+      try write(data, to: file, for: name, in: directory)
     } else {
-      attach(
-        data,
-        named: file.deletingPathExtension().lastPathComponent,
-        type: UTType(filenameExtension: file.pathExtension) ?? .data,
-        to: testCase
-      )
+      Attachment.record(data, named: file, sourceLocation: sourceLocation)
     }
   }
 
@@ -139,17 +138,5 @@ public enum PromoStill {
     } catch {
       throw StillError.couldNotWrite(name, error)
     }
-  }
-
-  private static func attach(
-    _ data: Data,
-    named name: String,
-    type: UTType,
-    to testCase: XCTestCase
-  ) {
-    let attachment = XCTAttachment(data: data, uniformTypeIdentifier: type.identifier)
-    attachment.name = name
-    attachment.lifetime = .keepAlways
-    testCase.add(attachment)
   }
 }

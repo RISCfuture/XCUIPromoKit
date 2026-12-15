@@ -107,8 +107,8 @@ const AttachmentManifest = z.array(
 
 /**
  * Exports a result bundle's stills and the files beside them, and files each under the name the test
- * gave it. The exporter inserts an index and a UUID, as in `pilot_0_9D3F….png`, before whatever
- * looks like an extension, so `pilot.highlights` becomes `pilot_0_9D3F….highlights`.
+ * gave it. The exporter inserts an index and a UUID before the last extension, so the attachment
+ * `pilot.highlights.json` is suggested as `pilot.highlights_0_9D3F….json`.
  */
 async function exportAttachments(bundle: string, exported: string, directory: string) {
   await run('xcrun', [
@@ -129,13 +129,14 @@ async function exportAttachments(bundle: string, exported: string, directory: st
   )) {
     const extension = path.extname(exportedFileName);
     if (!['.png', '.json'].includes(extension)) continue;
-    const name = attachmentName(suggestedHumanReadableName, extension);
-    await rename(path.join(exported, exportedFileName), path.join(directory, name));
+    await rename(
+      path.join(exported, exportedFileName),
+      path.join(directory, attachmentName(suggestedHumanReadableName))
+    );
   }
 }
 
-/** The file name a test gave an attachment, with the exported file's extension. */
-export function attachmentName(suggested: string, extension: string) {
-  const name = suggested.replace(/_\d+_[0-9A-F-]{36}/i, '');
-  return name.endsWith(extension) ? name : `${name}${extension}`;
+/** The file name a test gave an attachment, without the index and UUID the exporter inserts. */
+export function attachmentName(suggested: string) {
+  return suggested.replace(/_\d+_[0-9A-F-]{36}/i, '');
 }

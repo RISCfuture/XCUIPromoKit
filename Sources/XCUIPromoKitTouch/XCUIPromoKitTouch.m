@@ -38,21 +38,32 @@ BOOL XCUIPromoKitSynthesizeTouch(NSArray<NSValue *> *points,
                                    code:1
                                userInfo:@{
                                  NSLocalizedDescriptionKey :
-                                     @"XCTest’s event synthesis isn’t available in this runtime."
+                                     @"XCUIAutomation’s event synthesis isn’t available in this runtime."
                                }];
     }
     return NO;
   }
 
-  id path = [[pathClass alloc] initForTouchAtPoint:pointAt(points, 0)
-                                            offset:offsets[0].doubleValue];
-  for (NSUInteger index = 1; index < points.count; index++) {
-    [path moveToPoint:pointAt(points, index) atOffset:offsets[index].doubleValue];
-  }
-  [path liftUpAtOffset:liftOffset];
+  @try {
+    id path = [[pathClass alloc] initForTouchAtPoint:pointAt(points, 0)
+                                              offset:offsets[0].doubleValue];
+    for (NSUInteger index = 1; index < points.count; index++) {
+      [path moveToPoint:pointAt(points, index) atOffset:offsets[index].doubleValue];
+    }
+    [path liftUpAtOffset:liftOffset];
 
-  id record = [[recordClass alloc] initWithName:@"XCUIPromoKit trace"
-                           interfaceOrientation:interfaceOrientation];
-  [record addPointerEventPath:path];
-  return [record synthesizeWithError:error];
+    id record = [[recordClass alloc] initWithName:@"XCUIPromoKit trace"
+                             interfaceOrientation:interfaceOrientation];
+    [record addPointerEventPath:path];
+    return [record synthesizeWithError:error];
+  } @catch (NSException *exception) {
+    if (error) {
+      *error = [NSError errorWithDomain:XCUIPromoKitTouchErrorDomain
+                                   code:2
+                               userInfo:@{
+                                 NSLocalizedDescriptionKey : exception.reason ?: exception.name
+                               }];
+    }
+    return NO;
+  }
 }

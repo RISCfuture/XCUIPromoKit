@@ -84,7 +84,8 @@
         "properties": {
           "test": {
             "type": "string",
-            "description": "The -only-testing identifier of the test that plays the take."
+            "pattern": "^[^/]+\\/.+\\)$",
+            "description": "The -only-testing identifier of the Swift Testing test that plays the take, such as \"AppUITests/`Preview recording`/`records the preview`()\"."
           },
           "device": {
             "type": "string",
@@ -107,7 +108,9 @@
       "type": "object",
       "properties": {
         "test": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^[^/]+\\/.+\\)$",
+          "description": "The -only-testing identifier of a Swift Testing test function: its target, its suites and the function with its parentheses, raw identifiers in backticks, such as \"AppUITests/`Store screenshots`/`captures the stills`()\"."
         },
         "devices": {
           "minItems": 1,
@@ -145,7 +148,9 @@
       "type": "object",
       "properties": {
         "test": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^[^/]+\\/.+\\)$",
+          "description": "The -only-testing identifier of a Swift Testing test function: its target, its suites and the function with its parentheses, raw identifiers in backticks, such as \"AppUITests/`Store screenshots`/`captures the stills`()\"."
         },
         "size": {
           "description": "The Mac screenshot canvas, which brand.css lays the window still out in.",

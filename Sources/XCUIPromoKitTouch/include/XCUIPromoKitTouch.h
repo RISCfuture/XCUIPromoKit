@@ -8,9 +8,10 @@ NS_ASSUME_NONNULL_BEGIN
  the matching entry in `offsets`, and lifts at `liftOffset`. Offsets are seconds from the press.
  Points are in screen coordinates.
 
- XCTest has no public way to drag through more than two points in one touch, so this drives its
- event synthesis directly. Returns NO with `error` set if XCTest's event synthesis isn't
- available or fails.
+ XCUIAutomation has no public way to drag through more than two points in one touch, so this
+ drives its event synthesis directly. Returns NO with `error` set if XCUIAutomation's event
+ synthesis isn't available, refuses a point, such as one off an element that doesn't exist, or
+ fails.
  */
 BOOL XCUIPromoKitSynthesizeTouch(NSArray<NSValue *> *points,
                                  NSArray<NSNumber *> *offsets,

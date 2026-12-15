@@ -65,7 +65,7 @@ struct Take: Codable, Equatable, Sendable {
   /// When an action ran, and how much to keep either side of what it changed on screen.
   struct Activity: Codable, Equatable, Sendable {
 
-    /// When the action began, including XCUITest's search for the element.
+    /// When the action began, including XCUIAutomation's search for the element.
     let start: Double
 
     /// When the action returned, before its settle.

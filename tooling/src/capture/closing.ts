@@ -14,7 +14,7 @@ const sameScreen = 32;
 
 /**
  * The share of the screen's height, from the top, left out of the comparison: the status bar and
- * the Dynamic Island, which the recording shows and XCUITest's screenshots don't.
+ * the Dynamic Island, which the recording shows and XCUIAutomation's screenshots don't.
  */
 const statusBar = 0.07;
 

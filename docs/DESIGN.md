@@ -150,7 +150,7 @@ data on 2026-10-20.
     mean luma difference over 8-pixel blocks: compression leaves about 10, and
     a stroke that missed its colour change measured 143. It leaves out the top
     7% of the screen, where the recording shows the Dynamic Island and
-    XCUITest's screenshots don't.
+    XCUIAutomation's screenshots don't.
 - **Actions return long after they show.**
   - XCUITestKit's `setSwitch` holds its press for 0.9 s, then verifies the result
     before returning. Its flip is on screen about a second before the call ends.
@@ -195,7 +195,7 @@ data on 2026-10-20.
   `.build/promo`. This keeps runs for different apps, or by different agents,
   apart.
 - **Mac window captures.**
-  - XCTest's capture is the window's bounding rectangle, opaque, with the screen
+  - XCUIAutomation's capture is the window's bounding rectangle, opaque, with the screen
     in its corners. It loses the window's transparency: a transparent window
     becomes an opaque slab, and glass goes flat grey. The render masks it to the
     window's rounded corners, shaves its outermost half point and shadows it,
@@ -214,7 +214,23 @@ data on 2026-10-20.
   take made that way shows each `UISwitch` as three still frames: off, pressed
   and on. A take needs the app to keep its animations; SwiftUI's own animations
   are unaffected either way.
-- **XCUITest.**
+- **Swift Testing UI tests.**
+  - `-only-testing:` takes a Swift Testing function with its parentheses and its
+    raw identifiers in backticks:
+    ``AppUITests/`Store screenshots`/`captures the stills`()``. An identifier
+    that names nothing runs no test, and xcodebuild still reports success, so
+    `promokit.json` accepts only one ending in a function's parentheses.
+  - The library attaches stills through Swift Testing. The result bundle exports
+    each with an index and a UUID before its last extension, which
+    `promokit mac-stills` strips.
+  - In a run of several tests, a test that launches the app after an earlier
+    one did can find it not running, with no screen to capture (Xcode 27.3).
+    `PromoStill` throws rather than save an empty still, and `promokit` runs
+    each capture test on its own.
+  - An XCUIAutomation exception, such as a touch at a point off an element that
+    doesn't exist, ends the test runner rather than the test. The trace catches
+    it and records an issue.
+- **XCUIAutomation.**
   - Plain `tap()` on a SwiftUI toggle can miss. `PromoTake.setSwitch` goes
     through XCUITestKit's `setSwitch(to:in:)`.
   - On iPad, tapping the status bar pulls the app into a window.

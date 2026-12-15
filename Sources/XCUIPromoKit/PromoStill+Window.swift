@@ -4,8 +4,9 @@
   // Weak-linked so the library loads on macOS versions without the screenshot classes, whichever SDK
   // builds it.
   @_weakLinked public import ScreenCaptureKit
+  public import Testing
   import UniformTypeIdentifiers
-  public import XCTest
+  public import XCUIAutomation
 
   @available(macOS 26, *)
   extension PromoStill {
@@ -21,11 +22,12 @@
 
      A window drawn in a material, such as a menu or a menu bar extra's panel, has nothing behind it
      to sample once it's captured on its own, and comes out flat grey. Capture such a window as part
-     of the screen, over a backdrop the test stages, with ``capture(_:of:highlighting:settlingWithin:in:environment:)``.
+     of the screen, over a backdrop the test stages, with
+     ``capture(_:of:highlighting:settlingWithin:environment:sourceLocation:)``.
 
      ```swift
      try await PromoStill.captureWindow(
-       "settings", of: app.windows["Settings"], ownedBy: "com.example.app", in: self)
+       "settings", of: app.windows["Settings"], ownedBy: "com.example.app")
      ```
 
      - Parameters:
@@ -38,8 +40,8 @@
          beside the still as `<name>.highlights.json` in the still's pixels, shadow included.
        - timeout: If set, captures again until two captures in a row are identical, for at most
          this long.
-       - testCase: The test to attach the still to when there's no still directory.
        - environment: Where to look for ``directoryVariable``.
+       - sourceLocation: Where to attribute the still when it's attached to the test.
      - Throws: ``StillError`` if the name is invalid, the runner may not record the screen, no
        single window matches, the window doesn't settle in time, a region lies wholly off the
        still, the capture fails, or a file can't be written.
@@ -50,8 +52,8 @@
       ownedBy bundleIdentifier: String,
       highlighting regions: [[XCUIElement]] = [],
       settlingWithin timeout: Duration? = nil,
-      in testCase: XCTestCase,
-      environment: [String: String] = ProcessInfo.processInfo.environment
+      environment: [String: String] = ProcessInfo.processInfo.environment,
+      sourceLocation: SourceLocation = #_sourceLocation
     ) async throws {
       let frame = element.frame
       try checkCanCapture(name)
@@ -64,8 +66,8 @@
         png(image, named: name),
         as: "png",
         for: name,
-        in: testCase,
-        environment: environment
+        environment: environment,
+        sourceLocation: sourceLocation
       )
       guard !regions.isEmpty else { return }
 
@@ -81,8 +83,8 @@
         highlights.json(),
         as: Highlights.suffix,
         for: name,
-        in: testCase,
-        environment: environment
+        environment: environment,
+        sourceLocation: sourceLocation
       )
     }
 
@@ -93,23 +95,23 @@
      The test runner needs Screen Recording permission.
 
      ```swift
-     try await PromoStill.captureWindow("panel", in: self) {
+     try await PromoStill.captureWindow("panel") {
        $0.owningApplication?.bundleIdentifier == "com.example.app" && $0.windowLayer > 0
      }
      ```
 
      - Parameters:
        - name: The still's name, which the storyboard refers to.
-       - testCase: The test to attach the still to when there's no still directory.
        - environment: Where to look for ``directoryVariable``.
+       - sourceLocation: Where to attribute the still when it's attached to the test.
        - isWindow: Whether a window is the one to capture. Exactly one on-screen window must match.
      - Throws: ``StillError`` if the name is invalid, no single window matches, the capture fails,
        or the file can't be written.
      */
     public static func captureWindow(
       _ name: String,
-      in testCase: XCTestCase,
       environment: [String: String] = ProcessInfo.processInfo.environment,
+      sourceLocation: SourceLocation = #_sourceLocation,
       where isWindow: (SCWindow) -> Bool
     ) async throws {
       try checkCanCapture(name)
@@ -119,8 +121,8 @@
         png(image, named: name),
         as: "png",
         for: name,
-        in: testCase,
-        environment: environment
+        environment: environment,
+        sourceLocation: sourceLocation
       )
     }
 

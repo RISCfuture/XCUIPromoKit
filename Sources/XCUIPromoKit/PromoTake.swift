@@ -1,12 +1,13 @@
 public import Foundation
-public import XCTest
+public import Testing
+public import XCUIAutomation
 public import XCUITestKit
 
 /**
  Plays an App Store preview's script while `promokit record` films the simulator, noting which
  stretches to keep.
 
- XCUITest spends much of a run finding elements and waiting for the app to idle. A take marks
+ A UI test spends much of a run finding elements and waiting for the app to idle. A take marks
  the stretches to keep — a held shot, a tap and what it changes — and files each under a named
  scene. The host cuts the recording down to those stretches and frames each scene as the
  storyboard says.
@@ -17,17 +18,18 @@ public import XCUITestKit
  every recording of the take.
 
  ```swift
- func testRecordPreview() throws {
+ @Test
+ func `records the preview`() async throws {
    let app = XCUIApplication()
    let take = try PromoTake(app: app, tapLanding: 0.3)
    app.launch()
    setUpOpeningShot()
 
    try take.startRolling()
-   take.scene("opening") { take.hold(2) }
-   take.scene("questions") {
-     take.tap(app.buttons["Questions"], settle: 1)
-     take.setSwitch(app.switches["afterWorkToggle"], to: true, settle: 1)
+   await take.scene("opening") { await take.hold(2) }
+   await take.scene("questions") {
+     await take.tap(app.buttons["Questions"], settle: 1)
+     await take.setSwitch(app.switches["afterWorkToggle"], to: true, settle: 1)
    }
    try take.finish()
  }
@@ -35,10 +37,13 @@ public import XCUITestKit
 
  The host hands over a directory in ``markerDirectoryVariable`` (set it as
  `TEST_RUNNER_PROMO_MARKER_DIRECTORY`). Without it, as in an ordinary test run, the initializer
- throws `XCTSkip`. The host films each scene on its own, through files in that directory: the
- take touches `scene-<n>-ready`, the host starts recording and touches `scene-<n>-recording`, and
- once the scene's steps finish the take touches `scene-<n>-cut`. Whatever runs between scenes is
- never filmed. ``finish()`` writes `take.json`.
+ cancels the test, which Swift Testing reports as skipped. The host films each scene on its own,
+ through files in that directory: the take touches `scene-<n>-ready`, the host starts recording
+ and touches `scene-<n>-recording`, and once the scene's steps finish the take touches
+ `scene-<n>-cut`. Whatever runs between scenes is never filmed. ``finish()`` writes `take.json`.
+
+ The take is async, and its holds and pauses suspend the test rather than block it: in an async
+ test that goes about twenty seconds without suspending, XCUIAutomation's waits stop waiting.
  */
 @MainActor
 public final class PromoTake {
@@ -70,19 +75,30 @@ public final class PromoTake {
      - tapLanding: How long before an action first changes the screen each
        ``keepTail(settle:_:)`` keeps, in seconds: how much of a tap's approach the take shows.
      - environment: Where to look for ``markerDirectoryVariable``.
-   - Throws: `XCTSkip` when the test isn't running under `promokit record`.
+     - sourceLocation: Where to attribute the cancellation when the host isn't recording.
+   - Throws: The error that cancels the current test, when it isn't running under
+     `promokit record`.
    */
   public init(
     app: XCUIApplication,
     tapLanding: TimeInterval,
-    environment: [String: String] = ProcessInfo.processInfo.environment
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    sourceLocation: SourceLocation = #_sourceLocation
   ) throws {
     guard let path = environment[Self.markerDirectoryVariable] else {
-      throw XCTSkip("Run through `promokit record` to record a take")
+      try Test.cancel(
+        "Run through `promokit record` to record a take",
+        sourceLocation: sourceLocation
+      )
     }
     self.app = app
     self.tapLanding = tapLanding
     markers = URL(filePath: path, directoryHint: .isDirectory)
+  }
+
+  /// Suspends the test for `seconds`.
+  static func pause(_ seconds: TimeInterval) async {
+    try? await Task.sleep(for: .seconds(seconds))
   }
 
   /**
@@ -104,29 +120,29 @@ public final class PromoTake {
 
    If the host doesn't start recording, the scene's steps still run and ``finish()`` throws.
    */
-  public func scene(_ name: String, _ steps: () throws -> Void) rethrows {
+  public func scene(_ name: String, _ steps: () async throws -> Void) async rethrows {
     let index = scenesBegun
     scenesBegun += 1
     log.begin(scene: name)
-    if waitForHostToRecord(scene: index) { log.beganRecording(at: secondsRolling()) }
+    if await waitForHostToRecord(scene: index) { log.beganRecording(at: secondsRolling()) }
     defer { signalHost("scene-\(index)-cut") }
-    try steps()
+    try await steps()
     saveClosingShot(of: index)
   }
 
   /// Keeps everything that happens during `action`.
   @discardableResult
-  public func keep<Result>(_ action: () throws -> Result) rethrows -> Result {
+  public func keep<Result>(_ action: () async throws -> Result) async rethrows -> Result {
     let start = secondsRolling()
-    let result = try action()
+    let result = try await action()
     log.keep(from: start, to: secondsRolling())
     return result
   }
 
   /**
    Keeps the moments `action` changes the screen: from ``tapLanding`` seconds before its first
-   change until `settle` after its last, without the time XCUITest spends finding the element,
-   waiting for the app to idle, or checking the result.
+   change until `settle` after its last, without the time XCUIAutomation spends finding the
+   element, waiting for the app to idle, or checking the result.
 
    The take notes when `action` ran; `promokit prepare` finds in the footage what changed during
    it.
@@ -137,18 +153,19 @@ public final class PromoTake {
      - action: The action to film.
    */
   @discardableResult
-  public func keepTail<Result>(settle: TimeInterval, _ action: () throws -> Result) rethrows
-    -> Result
-  {
+  public func keepTail<Result>(
+    settle: TimeInterval,
+    _ action: () async throws -> Result
+  ) async rethrows -> Result {
     let start = secondsRolling()
-    let result = try action()
+    let result = try await action()
     log.keepTail(from: start, endingAt: secondsRolling(), settle: settle, landing: tapLanding)
     return result
   }
 
   /// Holds the shot for `seconds`, keeping all of it.
-  public func hold(_ seconds: TimeInterval) {
-    keep { Thread.sleep(forTimeInterval: seconds) }
+  public func hold(_ seconds: TimeInterval) async {
+    await keep { await Self.pause(seconds) }
   }
 
   /**
@@ -161,7 +178,7 @@ public final class PromoTake {
    - Parameter seconds: How long to hold.
    - Throws: ``RecordingError/couldNotWriteHeldFrame(_:)`` if the screenshot can't be saved.
    */
-  public func holdOnScreenshot(_ seconds: TimeInterval) throws {
+  public func holdOnScreenshot(_ seconds: TimeInterval) async throws {
     let file = log.nextHeldFrameFile
     do {
       try XCUIScreen.main.screenshot().pngRepresentation.write(to: marker(file), options: .atomic)
@@ -169,7 +186,7 @@ public final class PromoTake {
       throw RecordingError.couldNotWriteHeldFrame(error)
     }
     let start = secondsRolling()
-    Thread.sleep(forTimeInterval: seconds)
+    await Self.pause(seconds)
     log.hold(file, from: start, to: secondsRolling())
   }
 
@@ -251,7 +268,7 @@ public final class PromoTake {
   }
 
   /// Asks the host to start filming scene `index`, and waits until it has. Returns whether it did.
-  private func waitForHostToRecord(scene index: Int) -> Bool {
+  private func waitForHostToRecord(scene index: Int) async -> Bool {
     guard handshakeError == nil else { return false }
     signalHost("scene-\(index)-ready")
     let deadline = Date.now.addingTimeInterval(handshakeTimeout)
@@ -260,7 +277,7 @@ public final class PromoTake {
         handshakeError = .hostNeverStartedRecording
         return false
       }
-      Thread.sleep(forTimeInterval: Self.pollInterval)
+      await Self.pause(Self.pollInterval)
     }
     return true
   }

@@ -1,6 +1,7 @@
 #if os(macOS)
   public import Foundation
-  public import XCTest
+  public import Testing
+  public import XCUIAutomation
 
   extension PromoStill {
     /// The environment variable naming how a Mac window is captured: `screen` or `window`.
@@ -15,18 +16,18 @@
      passes in ``windowCaptureVariable``.
 
      - `screen`, the default, grabs the window's rectangle of screen with
-       ``capture(_:of:highlighting:settlingWithin:in:environment:)``: opaque, with the screen behind
-       its corners, so `promokit render` rounds its corners and shadows it. Beside the still it saves
-       `<name>.window.json`, the window's size in points, which the render scales the corners and
-       shadow by.
+       ``capture(_:of:highlighting:settlingWithin:environment:sourceLocation:)``: opaque, with the
+       screen behind its corners, so `promokit render` rounds its corners and shadows it. Beside the
+       still it saves `<name>.window.json`, the window's size in points, which the render scales the
+       corners and shadow by.
      - `window` captures the window on its own with
-       ``captureWindow(_:of:ownedBy:highlighting:settlingWithin:in:environment:)``, with its
-       transparency and its real corners and shadow. The test runner needs Screen Recording
+       ``captureWindow(_:of:ownedBy:highlighting:settlingWithin:environment:sourceLocation:)``, with
+       its transparency and its real corners and shadow. The test runner needs Screen Recording
        permission.
 
      ```swift
      try await PromoStill.capture(
-       "settings", of: app.windows["Settings"], ownedBy: "com.example.app", in: self)
+       "settings", of: app.windows["Settings"], ownedBy: "com.example.app")
      ```
 
      - Parameters:
@@ -37,8 +38,8 @@
        - regions: Parts of the still to highlight, each the union of its elements' frames.
        - timeout: If set, captures again until two captures in a row are identical, for at most
          this long.
-       - testCase: The test to attach the still to when there's no still directory.
        - environment: Where to look for ``windowCaptureVariable`` and ``directoryVariable``.
+       - sourceLocation: Where to attribute the still when it's attached to the test.
      - Throws: ``StillError`` for any reason the capture it chooses throws.
      */
     public static func capture(
@@ -47,8 +48,8 @@
       ownedBy bundleIdentifier: String,
       highlighting regions: [[XCUIElement]] = [],
       settlingWithin timeout: Duration? = nil,
-      in testCase: XCTestCase,
-      environment: [String: String] = ProcessInfo.processInfo.environment
+      environment: [String: String] = ProcessInfo.processInfo.environment,
+      sourceLocation: SourceLocation = #_sourceLocation
     ) async throws {
       switch WindowCapture(environment: environment) {
         case .screen:
@@ -57,15 +58,15 @@
             of: window,
             highlighting: regions,
             settlingWithin: timeout,
-            in: testCase,
-            environment: environment
+            environment: environment,
+            sourceLocation: sourceLocation
           )
           try save(
             WindowSize(window.frame.size).json(),
             as: WindowSize.suffix,
             for: name,
-            in: testCase,
-            environment: environment
+            environment: environment,
+            sourceLocation: sourceLocation
           )
         case .window:
           try await captureWindow(
@@ -74,8 +75,8 @@
             ownedBy: bundleIdentifier,
             highlighting: regions,
             settlingWithin: timeout,
-            in: testCase,
-            environment: environment
+            environment: environment,
+            sourceLocation: sourceLocation
           )
       }
     }
@@ -83,7 +84,7 @@
 
   /// How a Mac window is captured.
   enum WindowCapture: String {
-    /// The window's rectangle of screen, through XCTest.
+    /// The window's rectangle of screen, through XCUIAutomation.
     case screen
     /// The window on its own, through ScreenCaptureKit.
     case window

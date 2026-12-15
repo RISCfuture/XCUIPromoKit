@@ -175,8 +175,8 @@ describe('checkIntegrity', () => {
     project: 'Demo.xcodeproj',
     scheme: 'Promo',
     brand: { css: 'brand.css' },
-    takes: { loop: { test: 'Promo/Take/testLoop', device: 'iPhone 18 Pro' } },
-    stills: { test: 'Promo/Stills/testStills', devices: ['iPhone 18 Pro'] },
+    takes: { loop: { test: 'PromoUITests/Take/loop()', device: 'iPhone 18 Pro' } },
+    stills: { test: 'PromoUITests/Stills/stills()', devices: ['iPhone 18 Pro'] },
   });
   const manifest: Manifest = {
     version: 1,

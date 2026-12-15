@@ -1,5 +1,5 @@
 {
-  "originHash" : "28c806b3ca6f53dc47eb96d45638f1a5206f32b09ae8bd1e4db7cbecf4cc1e8e",
+  "originHash" : "884a04597a2868c27acc9c57abb33815ca9a415e4862ca1c2293885df7e5256a",
   "pins" : [
     {
       "identity" : "swift-docc-plugin",
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/RISCfuture/XCUITestKit",
       "state" : {
-        "revision" : "caf3e879ff9bb34e8351b1f90c66b232ebc48083",
-        "version" : "1.4.0"
+        "revision" : "f23a805d5946a7ab421dff53344087d26b131f02",
+        "version" : "2.0.0"
       }
     }
   ],

@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 
 import PackageDescription
 
@@ -12,10 +12,11 @@ let upcomingFeatures: [SwiftSetting] = [
   .strictMemorySafety()
 ]
 
-// XCUIPromoKit links XCTest, which on Apple platforms vends the XCUI* automation
-// types. It is meant to be added to an app's UI-test bundle and built with
-// Xcode's toolchain. The host side, which records, renders and checks, is the
-// pnpm package in tooling/.
+// XCUIPromoKit links XCUIAutomation, which vends the XCUI* automation types, and
+// Swift Testing, which it attaches stills and reports failures through. It is
+// meant to be added to an app's UI-test bundle and built with Xcode's toolchain:
+// XCUIAutomation ships only with Xcode. The host side, which records, renders and
+// checks, is the pnpm package in tooling/.
 let package = Package(
   name: "XCUIPromoKit",
   platforms: [
@@ -29,7 +30,7 @@ let package = Package(
     )
   ],
   dependencies: [
-    .package(url: "https://github.com/RISCfuture/XCUITestKit", from: "1.4.0"),
+    .package(url: "https://github.com/RISCfuture/XCUITestKit", from: "2.0.0"),
     .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0")
   ],
   targets: [

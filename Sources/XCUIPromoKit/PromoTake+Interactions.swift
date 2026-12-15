@@ -1,5 +1,5 @@
 public import Foundation
-public import XCTest
+public import XCUIAutomation
 import XCUITestKit
 
 extension PromoTake {
@@ -20,12 +20,12 @@ extension PromoTake {
      - element: The element to tap.
      - settle: How long to show the result.
    */
-  public func tap(_ element: XCUIElement, settle: TimeInterval) {
-    keepTail(settle: settle) {
+  public func tap(_ element: XCUIElement, settle: TimeInterval) async {
+    await keepTail(settle: settle) {
       let point = element.frame.center
       element.tap()
       noteTap(at: point)
-      Thread.sleep(forTimeInterval: settle)
+      await Self.pause(settle)
     }
   }
 
@@ -43,12 +43,12 @@ extension PromoTake {
     _ element: XCUIElement,
     to value: Bool,
     settle: TimeInterval
-  ) -> Bool {
-    keepTail(settle: settle) {
+  ) async -> Bool {
+    await keepTail(settle: settle) {
       let point = Self.switchPoint(in: element.frame)
-      let switched = element.setSwitch(to: value, in: app)
+      let switched = await element.setSwitch(to: value, in: app)
       noteTap(at: point)
-      Thread.sleep(forTimeInterval: settle)
+      await Self.pause(settle)
       return switched
     }
   }
@@ -67,12 +67,12 @@ extension PromoTake {
     into element: XCUIElement,
     cadence: TypingCadence,
     settle: TimeInterval
-  ) {
-    tap(element, settle: settle)
-    keep {
+  ) async {
+    await tap(element, settle: settle)
+    await keep {
       for (character, pause) in zip(text, cadence.pauses(for: text)) {
         element.typeText(String(character))
-        Thread.sleep(forTimeInterval: pause)
+        await Self.pause(pause)
       }
     }
   }
@@ -91,13 +91,13 @@ extension PromoTake {
     _ control: XCUIElement,
     revealing option: XCUIElement,
     for seconds: TimeInterval
-  ) -> Bool {
-    keepTail(settle: seconds) {
+  ) async -> Bool {
+    await keepTail(settle: seconds) {
       let point = control.frame.center
       control.tap()
       noteTap(at: point)
-      let opened = option.wait(timeout: ScaledTimeouts.short)
-      Thread.sleep(forTimeInterval: seconds)
+      let opened = await option.wait(timeout: ScaledTimeouts.short)
+      await Self.pause(seconds)
       return opened
     }
   }

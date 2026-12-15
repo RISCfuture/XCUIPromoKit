@@ -6,6 +6,9 @@ public enum StillError: LocalizedError {
   /// The name can't be used as a file name.
   case invalidName(String)
 
+  /// XCUIAutomation's screenshot came back empty.
+  case emptyScreenshot(String)
+
   /// Consecutive captures still differed when the time to settle ran out.
   case didNotSettle(String, Duration)
 
@@ -35,6 +38,11 @@ public enum StillError: LocalizedError {
           localized:
             "Add the test runner app from DerivedData’s Build/Products folder under System Settings › Privacy & Security › Screen & System Audio Recording."
         )
+      case .emptyScreenshot:
+        String(
+          localized:
+            "Run the test that captures stills on its own, as promokit does. After a run’s first Swift Testing UI test, a test that launches the app can find no screen to capture."
+        )
       default: nil
     }
   }
@@ -43,6 +51,8 @@ public enum StillError: LocalizedError {
     switch self {
       case .invalidName(let name):
         String(localized: "“\(name)” must be letters, digits, dots, hyphens and underscores.")
+      case .emptyScreenshot(let name):
+        String(localized: "The screenshot for “\(name)” was empty.")
       case let .didNotSettle(name, timeout):
         String(localized: "“\(name)” was still changing after \(timeout.formatted(.units())).")
       case let .windowNotFound(name, matches):

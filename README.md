@@ -23,8 +23,8 @@ a linear pace, a caption that is simply there. Uploading stays with fastlane's
 
 ## Requirements
 
-- An app with a UI-test target on iOS 16+ or macOS 13+, built with Xcode's
-  toolchain.
+- An app with a UI-test target on iOS 16+ or macOS 13+ whose capture tests are
+  written with Swift Testing, built with Xcode 27.3 or later.
 - Node 26.7+ with pnpm, and `ffmpeg` and `ffprobe` on the `PATH`.
 - Remotion downloads its own headless Chrome the first time it renders.
 
@@ -64,16 +64,21 @@ Then `pnpm install` in `promo/` installs the `promokit` command.
 
 A take is one UI test, played while `promokit record` films the simulator.
 `PromoTake` files the stretches worth keeping under named scenes. The host cuts
-the recording down to those stretches, so the time XCUITest spends finding
-elements never reaches the preview.
+the recording down to those stretches, so the time XCUIAutomation spends
+finding elements never reaches the preview.
+
+The capture tests are Swift Testing tests on the main actor, using
+XCUIAutomation; they don't import XCTest.
 
 ```swift
-import XCTest
+import Testing
+import XCUIAutomation
 import XCUIPromoKit
 
 @MainActor
-final class PreviewRecording: XCTestCase {
-  func testRecordPreview() throws {
+struct `Preview recording` {
+  @Test
+  func `records the preview`() async throws {
     let app = XCUIApplication()
     let take = try PromoTake(app: app, tapLanding: 0.3)
     app.launchArguments = PromoLaunch(flags: ["UI-TESTING"], defaults: ["hasCompletedWelcome": true]).arguments
@@ -81,24 +86,40 @@ final class PreviewRecording: XCTestCase {
     // Set up each scene's opening shot before the scene, off camera.
 
     try take.startRolling()
-    take.scene("opening") { take.hold(1.5) }
-    take.scene("questions") {
-      take.tap(app.buttons["Questions"], settle: 1.2)
-      take.setSwitch(app.switches["afterWorkToggle"], to: true, settle: 0.6)
+    await take.scene("opening") { await take.hold(1.5) }
+    await take.scene("questions") {
+      await take.tap(app.buttons["Questions"], settle: 1.2)
+      await take.setSwitch(app.switches["afterWorkToggle"], to: true, settle: 0.6)
     }
     try take.finish()
   }
 }
 ```
 
-Outside `promokit record`, `PromoTake` skips the test.
+Outside `promokit record`, `PromoTake` cancels the test, which Swift Testing
+reports as skipped.
+
+A take is async: its holds and pauses suspend the test rather than block it,
+since in an async test that goes about twenty seconds without suspending,
+XCUIAutomation's waits stop waiting.
+
+`promokit.json` names each capture test by its `-only-testing` identifier: the
+test target, the suite and the function with its parentheses, with raw
+identifiers in backticks, as in
+``"AppUITests/`Preview recording`/`records the preview`()"``. An identifier
+that names no test runs nothing, so `promokit` accepts only one that ends in a
+function's parentheses. `promokit` runs each capture test on its own. Keep it
+that way when running them by hand: in a run of several Swift Testing UI
+tests, a test that launches the app after another test did can find the app
+not running and no screen to capture, and `PromoStill` then throws
+`StillError.emptyScreenshot`.
 
 | API | Purpose |
 | ----- | --------- |
 | `PromoTake` | Runs the handshake with the host. `scene(_:_:)` names a scene, which the host films on its own: from when it begins until its steps finish, so nothing between scenes is filmed; `keep(_:)` keeps everything an action does; `keepTail(settle:_:)` keeps only what an action changes on screen, from `tapLanding` seconds before its first change to `settle` after its last, which `promokit prepare` finds in the footage. `hold(_:)` keeps a held shot, and `holdOnScreenshot(_:)` holds on a screenshot instead of the footage, for a static screen the recorder misses. `finish()` writes `take.json`. |
-| `PromoTake` interactions | `tap(_:settle:)`, `setSwitch(_:to:settle:)` (through XCUITestKit), `type(_:into:cadence:settle:)` (one character at a time, at a `TypingCadence`), `openAndHold(_:revealing:for:)` (menus, pickers and dropdowns) and, on iOS, `scroll(_:by:speed:rest:)` and `drag(from:to:press:duration:hold:settle:)` (an evenly paced drag between coordinates, or across an element by normalized offsets) and `trace(through:press:duration:hold:settle:)` (one continuous touch through any number of points at an even speed, for strokes that curve or turn; it drives XCTest's own event synthesis, which has no public API). Each logs its touches' positions and times, for touch marks. `noteTap(at:)`, `noteDrag(from:to:press:duration:hold:)` and `noteDrag(along:press:duration:hold:)` log any other gesture. |
+| `PromoTake` interactions | `tap(_:settle:)`, `setSwitch(_:to:settle:)` (through XCUITestKit), `type(_:into:cadence:settle:)` (one character at a time, at a `TypingCadence`), `openAndHold(_:revealing:for:)` (menus, pickers and dropdowns) and, on iOS, `scroll(_:by:speed:rest:)` and `drag(from:to:press:duration:hold:settle:)` (an evenly paced drag between coordinates, or across an element by normalized offsets) and `trace(through:press:duration:hold:settle:sourceLocation:)` (one continuous touch through any number of points at an even speed, for strokes that curve or turn; it drives XCUIAutomation's own event synthesis, which has no public API, and records an issue in the test if that refuses the touch). Each logs its touches' positions and times, for touch marks. `noteTap(at:)`, `noteDrag(from:to:press:duration:hold:)` and `noteDrag(along:press:duration:hold:)` log any other gesture. |
 | `TypingCadence` | The interval between keystrokes, its jitter, an extra pause after a word, and a seed so every take types identically. |
-| `PromoStill` | `capture(_:of:highlighting:settlingWithin:in:)` writes a still to the directory `promokit stills` hands over, never to fastlane's shared cache. Without one, as on the Mac, it attaches the still to the test. Given a time to settle, it captures until two captures in a row match, so scrollbars and animations have come to rest. `highlighting` takes regions to highlight, each the union of some elements' frames, even outside the captured element, and saves them beside the still. On macOS 26 and later, `capture(_:of:ownedBy:highlighting:settlingWithin:in:)` captures a Mac window the way `mac.capture` in `promokit.json` asks (see [Mac stills](#mac-stills)). `captureWindow(_:of:ownedBy:highlighting:settlingWithin:in:)` captures one window with its transparency and real shadow (though a window drawn in a material, such as a menu, comes out flat grey, so capture that one over a staged backdrop), and `captureWindow(_:in:where:)` picks any on-screen window, such as a menu bar extra's panel; the test runner needs Screen Recording permission, which macOS doesn't prompt for during a test: add the runner app under System Settings › Privacy & Security › Screen & System Audio Recording. |
+| `PromoStill` | `capture(_:of:highlighting:settlingWithin:environment:sourceLocation:)` writes a still to the directory `promokit stills` hands over, never to fastlane's shared cache. Without one, as on the Mac, it attaches the still to the current Swift Testing test. Given a time to settle, it captures until two captures in a row match, so scrollbars and animations have come to rest. `highlighting` takes regions to highlight, each the union of some elements' frames, even outside the captured element, and saves them beside the still. On macOS 26 and later, `capture(_:of:ownedBy:highlighting:settlingWithin:environment:sourceLocation:)` captures a Mac window the way `mac.capture` in `promokit.json` asks (see [Mac stills](#mac-stills)). `captureWindow(_:of:ownedBy:highlighting:settlingWithin:environment:sourceLocation:)` captures one window with its transparency and real shadow (though a window drawn in a material, such as a menu, comes out flat grey, so capture that one over a staged backdrop), and `captureWindow(_:environment:sourceLocation:where:)` picks any on-screen window, such as a menu bar extra's panel; the test runner needs Screen Recording permission (see [Mac permissions](#mac-permissions)). |
 | `PromoLaunch` | Launch arguments: bare flags, argument-domain defaults, and the locale `promokit` asks for. |
 
 ### The promo folder
@@ -139,20 +160,20 @@ how:
 
 ```swift
 try await PromoStill.capture(
-  "settings", of: app.windows["Settings"], ownedBy: "com.example.app", in: self)
+  "settings", of: app.windows["Settings"], ownedBy: "com.example.app")
 ```
 
 ```json
 {
   "mac": {
-    "test": "AppUITests/MacStoreScreenshots/testCaptureStills",
+    "test": "AppUITests/`Mac store screenshots`/`captures the stills`()",
     "capture": "screen"
   }
 }
 ```
 
 - `"screen"`, the default, grabs the window's rectangle of screen through
-  XCTest. It needs no permission, and suits an ordinary opaque titled window.
+  XCUIAutomation. It needs no permission, and suits an ordinary opaque titled window.
   The grab is opaque, with the screen behind its corners, so the render clips
   it to the window's rounded corners and draws a shadow like the system's under
   it, both scaled to the window as laid out. The test saves the window's size
@@ -161,13 +182,26 @@ try await PromoStill.capture(
   transparency, its real corners and the system shadow, and the render adds
   nothing. Use it for a window that is partly transparent or drawn in glass,
   which a screen grab turns opaque. The test runner needs Screen Recording
-  permission, which macOS doesn't prompt for during a test: add the runner app,
-  from DerivedData's `Build/Products` folder, under System Settings › Privacy &
-  Security › Screen & System Audio Recording.
+  permission.
 
 `promokit mac-stills` passes the mode to the test as `PROMO_MAC_CAPTURE`. The
 still includes the shadow in `"window"` mode and not in `"screen"` mode, so
 size it in `brand.css` for the mode you choose.
+
+#### Mac permissions
+
+The Mac capture test needs two permissions, in System Settings › Privacy &
+Security as of macOS 27.3:
+
+- **System & App Protection Override** lets the UI-test runner control the app.
+  When macOS asks, allow it for the app under test rather than every app. The
+  separate Accessibility setting is for assistive apps such as screen readers.
+- **Screen & System Audio Recording**, for `"window"` mode, which macOS doesn't
+  prompt for during a test. Add the test runner app from DerivedData's
+  `Build/Products` folder.
+
+Nothing here needs Full Disk Access. If the repository sits in a protected
+folder such as Documents, give the terminal access to that folder alone.
 
 ## The storyboard
 

@@ -3,14 +3,15 @@ public import Foundation
 /**
  How quickly, and how unevenly, ``PromoTake/type(_:into:cadence:settle:)`` types.
 
- XCUITest's `typeText` enters a whole string at once. A cadence types one character at a time,
- pausing between them for ``interval`` give or take ``jitter``, and for ``wordPause`` more after
- a space or punctuation. The pauses come from a generator seeded with ``seed``, so every take of a
- script types identically.
+ XCUIAutomation's `typeText` enters a whole string at once. A cadence types one character at a
+ time, pausing between them for ``interval`` give or take ``jitter``, and for ``wordPause`` more
+ after a space or punctuation. The pauses come from a generator seeded with ``seed``, so every
+ take of a script types identically.
  */
 public struct TypingCadence: Sendable, Equatable {
 
-  /// The mean pause after each character, in seconds, on top of XCUITest's own per-keystroke time.
+  /// The mean pause after each character, in seconds, on top of XCUIAutomation's own time for each
+  /// keystroke.
   public var interval: TimeInterval
 
   /// How far each pause may stray from ``interval``, as a fraction of it.

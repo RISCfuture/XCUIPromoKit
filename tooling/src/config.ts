@@ -15,13 +15,30 @@ const runtime = z
     'The simulator runtime to film on, by name or identifier, such as "iOS 27.0"; the newest if left out.'
   );
 
+/**
+ * The `-only-testing` identifier of one Swift Testing test function: its target, its suites and
+ * the function with its parentheses, a raw identifier in backticks. One that names no test runs
+ * nothing, and xcodebuild still succeeds.
+ */
+export const TestIdentifier = z
+  .string()
+  .regex(/^[^/]+\/.+\)$/, {
+    error:
+      'Name a Swift Testing test function, ending in its parentheses, such as "AppUITests/`Store screenshots`/`captures the stills`()"',
+  })
+  .describe(
+    'The -only-testing identifier of a Swift Testing test function: its target, its suites and the function with its parentheses, raw identifiers in backticks, such as "AppUITests/`Store screenshots`/`captures the stills`()".'
+  );
+
 /** How the Mac test captures a window: its rectangle of screen, or the window on its own. */
 export const MacCapture = z.enum(['screen', 'window']);
 export type MacCapture = z.infer<typeof MacCapture>;
 
 export const Take = z
   .object({
-    test: z.string().describe('The -only-testing identifier of the test that plays the take.'),
+    test: TestIdentifier.describe(
+      'The -only-testing identifier of the Swift Testing test that plays the take, such as "AppUITests/`Preview recording`/`records the preview`()".'
+    ),
     device: z.string().describe('The simulator device type to film on.'),
     runtime,
   })
@@ -55,7 +72,7 @@ export const Config = z
     takes: z.record(z.string(), Take).default({}),
     stills: z
       .object({
-        test: z.string(),
+        test: TestIdentifier,
         devices: z.array(z.string()).min(1),
         runtime,
         appearances: z.array(z.enum(['light', 'dark'])).default(['light']),
@@ -64,7 +81,7 @@ export const Config = z
       .optional(),
     mac: z
       .object({
-        test: z.string(),
+        test: TestIdentifier,
         size: z
           .enum(macScreenshotSizes)
           .default('2880x1800')
