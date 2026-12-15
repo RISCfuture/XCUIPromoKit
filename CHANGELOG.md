@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-15
+
 ### Changed
 
 - **Breaking:** Capture tests are Swift Testing UI tests (Xcode 27.3). The
